@@ -18,3 +18,21 @@ for the Hermes deb. Lemux's `retarget.py` streams the archive instead (about 220
 
 **Updates go through apt.** Hermes refuses to self-update on an apt install, so `pkg
 upgrade hermes-agent` and the hook cover it. No patch to Hermes needed.
+
+**Hermit first, a spare app (2026-12-19, Taylor).** Before Lemux has its own UI, CI builds
+Hermit: terminal-only Termux with Hermes installable on first run. Taylor asked that it not
+use the final app's package or name, so the real Lemux never replaces it and the phone keeps
+a spare Termux. Package `com.hermit` (10 characters like `com.termux`, so the same-length
+rename works, and it sorts between `com.android.shell` and `com.termux`, which keeps
+termux-am's dex valid). The name: a hermit crab lives in a borrowed shell.
+
+**Hermes installs on first run, not in the APK (2026-12-19).** TermuxInstaller reads the
+whole bootstrap into memory; adding an 870 MB Hermes to it would not survive a phone.
+`get-hermes` pulls it through apt and the retarget hook instead.
+
+**Fix Tenrex's bootstrap in the APK build (2026-12-19).** The `ci-bootstrap-f1cec3c`
+bootstrap has two faults that also affect Tenrex: `dpkg-perl` depends on `clang`, which
+isn't in it, so apt refuses every install until it's fixed, and its second stage has an empty
+package manager and arch, so no postinst runs on first launch. `apk/fix-bootstrap.py` drops
+`dpkg-perl` and `dpkg-scanpackages` (nothing needs them) and fills both values in. The real
+fix belongs in the bootstrap recipe in `codex-logged-in-armv7`.

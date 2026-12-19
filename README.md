@@ -6,13 +6,20 @@ and Termux.
 
 ## Status
 
-There is no APK yet. What works, in an emulated arm64 prefix (not yet on a phone): Nous's
-official aarch64 Termux build of Hermes installs through apt into `com.lmxlab`, retargeted
-on the fly, and completes a real agent turn with a terminal tool call. Details and caveats
-in [docs/HERMES-ON-TERMUX.md](docs/HERMES-ON-TERMUX.md).
+No Lemux APK yet. What exists:
 
-Next: a Lemux bootstrap (Termux packages built or retargeted for `com.lmxlab`, with
-`python3` and `git`), an APK from the Tenrex CI, then a phone test.
+**Hermit** (`com.hermit`, app name Hermit) is a spare, terminal-only build: Termux with
+Hermes one command away. It has a different package and name from Lemux on purpose, so it
+stays installed when the real app arrives. `.github/workflows/apk.yml` builds it (arm64) from
+Tenrex's published bootstrap; on first launch it offers to install Hermes (`get-hermes`,
+about 200 MB). The whole path, bootstrap to a running `hermes`, passes in emulation. Not yet
+tried on a phone.
+
+**Hermes under any app package**: Nous's official aarch64 Termux build installs through apt,
+retargeted on the fly, and completes a real agent turn with a terminal tool call (emulated).
+Details and caveats in [docs/HERMES-ON-TERMUX.md](docs/HERMES-ON-TERMUX.md).
+
+Next: Hermit on a phone, then Lemux proper (`com.lmxlab`, its own UI).
 
 ## Layout
 
@@ -21,6 +28,9 @@ Next: a Lemux bootstrap (Termux packages built or retargeted for `com.lmxlab`, w
 | `prefix/libexec/lmxlab/retarget.py` | Streaming `com.termux` to `com.lmxlab` rewrite for files, debs and whole trees |
 | `prefix/etc/apt/apt.conf.d/99lmxlab-retarget` | apt hook that retargets every package before dpkg |
 | `prefix/etc/apt/sources.list.d/hermes-agent.list`, `prefix/etc/apt/keyrings/hermes-agent.asc` | Nous's canary repo and its signing key |
+| `prefix/bin/get-hermes`, `prefix/etc/profile.d/99-get-hermes.sh` | First-run Hermes install and the login prompt that offers it |
+| `apk/` | Hermit APK assembly: bootstrap rename and fixes, `prefix/` merge, Termux app build; inputs in `apk/apk.env` |
+| `.github/workflows/apk.yml` | CI: push builds the APK as an artifact, a manual run also publishes a prerelease |
 | `test/emu/emu.sh` | Emulated arm64 `com.lmxlab` prefix in Docker, Hermes install, smoke test |
 | `test/mockllm.py` | OpenAI-compatible stub model for the smoke test |
 
@@ -36,5 +46,8 @@ test/emu/emu.sh hermes          # python3, git, hermes-agent via apt + hook
 test/emu/emu.sh smoke           # prints SMOKE PASS
 test/emu/emu.sh down
 ```
+
+To test an APK's bootstrap instead, build the zip the way the workflow does, then
+`LMX_PKG=com.hermit test/emu/emu.sh boot ZIP`, `up`, `get`.
 
 `prefix` and `hermes` need root too if Docker does (they chown the prefix to uid 1000).

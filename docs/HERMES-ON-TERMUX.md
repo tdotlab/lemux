@@ -66,12 +66,27 @@ The match is `com\.termux` not followed by `.`, `:`, a letter, digit or `_`, so
 package through un-retargeted. `git`, because Hermes's default `hermes-mobile-app-connector`
 plugin clones with it. Both are plain Termux packages, retargeted like everything else.
 
+## Hermit: the first-run install
+
+Hermit's bootstrap is Tenrex's, renamed to `com.hermit`, with `prefix/` added
+(`apk/add-prefix.py` swaps `com.lmxlab` and `lmxlab` for the target). It already has `python3`
+and `git`. On the first interactive login `99-get-hermes.sh` asks whether to install Hermes;
+`get-hermes` runs `apt-get install hermes-agent`, and the hook retargets the deb on the way
+in. Saying no, or a failed install, leaves the command there to run later.
+
+Under emulation, the first-launch second stage takes about 5 minutes and `get-hermes` about
+8 (most of it the retarget under qemu); a phone should be much faster. The Tenrex bootstrap
+needed two fixes first, see [DECISIONS.md](DECISIONS.md). One caveat: if apt ever upgrades
+`termux-am`, the hook swaps the name in its dex but
+doesn't recompute the checksums the way `apk/rename-bootstrap.py` does, so `am` could break.
+
 ## Testing without a phone
 
 `test/emu/emu.sh` runs the official `termux/termux-docker:aarch64` image under qemu-user on
 an x86-64 Linux host, copies its `com.termux` prefix out, retargets it to `com.lmxlab`, and
 hides the original so nothing can fall back to it. Steps: `host` (root, once), `prefix`,
-`up`, `hermes`, `smoke`, `down`. `smoke` runs one real agent turn against
+`up`, `hermes`, `smoke`, `down`. For an APK bootstrap zip, `boot ZIP` unpacks it the way the
+app does (with `LMX_PKG` set to its package), and `get` runs `get-hermes` in it. `smoke` runs one real agent turn against
 `test/mockllm.py`: the model asks for a terminal tool call, Hermes runs it in the prefix,
 and the reply quotes the result (`aarch64`, `/data/data/com.lmxlab/files/usr`, a proof
 file). A full run from nothing takes about 20 minutes.
