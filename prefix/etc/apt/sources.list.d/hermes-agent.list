@@ -1,0 +1,3 @@
+# Nous Research's Hermes Agent for Termux, arm64 only. Canary is the only channel
+# published so far (2026-12). The key's fingerprint is in docs/HERMES-ON-TERMUX.md.
+deb [signed-by=/data/data/com.lmxlab/files/usr/etc/apt/keyrings/hermes-agent.asc] https://hermes-assets.nousresearch.com/releases/termux/canary hermes-canary main
