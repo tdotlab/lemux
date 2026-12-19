@@ -62,7 +62,9 @@ jobs:
           sha256sum "$APK" | tee SHA256SUMS
           ls -l "$APK"
 
+      # The account's artifact storage can fill up; the prerelease below doesn't use it.
       - uses: actions/upload-artifact@v4
+        continue-on-error: true
         with:
           name: hermit-arm64
           path: |
