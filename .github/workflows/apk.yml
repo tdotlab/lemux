@@ -1,0 +1,84 @@
+# Builds Hermit (com.hermit), the spare terminal-only Termux with Hermes one command away:
+# Tenrex's published arm64 bootstrap, renamed, with prefix/ added (the retarget hook, Nous's
+# Hermes apt source, get-hermes and its first-login prompt). Inputs are in apk/apk.env.
+# Push runs keep the APK as a workflow artifact; manual runs also publish a prerelease.
+name: APK
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - apk/**
+      - prefix/**
+      - .github/workflows/apk.yml
+
+jobs:
+  apk:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      PUBLIC: tdotlab/codex-logged-in-armv7
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Inputs
+        run: |
+          set -a; . apk/apk.env; set +a
+          for v in PKG NAME LAB_VERSION BOOTSTRAP_TAG BOOTSTRAP_SHA256 BOOTSTRAP_PKG DROP_PACKAGES; do
+            echo "$v=${!v}" | tee -a "$GITHUB_ENV"
+          done
+          echo "APK=${NAME,,}-$LAB_VERSION-arm64.apk" | tee -a "$GITHUB_ENV"
+
+      - name: Free disk space
+        run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache /usr/local/.ghcup
+
+      - name: Bootstrap
+        run: |
+          gh release download "$BOOTSTRAP_TAG" -R "$PUBLIC" -p bootstrap-aarch64.zip -O in.zip
+          echo "$BOOTSTRAP_SHA256  in.zip" | sha256sum -c
+          python3 apk/rename-bootstrap.py in.zip bootstrap-aarch64.zip "$BOOTSTRAP_PKG" "$PKG"
+          python3 apk/fix-bootstrap.py bootstrap-aarch64.zip "/data/data/$PKG/files/usr" aarch64 $DROP_PACKAGES
+          python3 apk/add-prefix.py bootstrap-aarch64.zip "$PKG"
+          rm in.zip
+          sha256sum bootstrap-aarch64.zip
+          unzip -l bootstrap-aarch64.zip | tail -1
+
+      - name: Builder
+        run: |
+          docker pull -q ghcr.io/termux/package-builder:latest
+          docker run -d --init --name hermit-builder ghcr.io/termux/package-builder:latest sleep infinity >/dev/null
+          docker cp bootstrap-aarch64.zip hermit-builder:/home/builder/bootstrap-aarch64.zip
+          docker cp apk/res hermit-builder:/home/builder/lmx-res
+          docker cp apk/build-app.sh hermit-builder:/home/builder/build-app.sh
+          docker exec -u root hermit-builder chown -R builder:builder \
+            /home/builder/bootstrap-aarch64.zip /home/builder/lmx-res /home/builder/build-app.sh
+
+      - name: APK
+        run: |
+          docker exec -e PKG -e NAME -e LAB_VERSION hermit-builder bash /home/builder/build-app.sh
+          docker cp "hermit-builder:$(docker exec hermit-builder bash -c 'ls /home/builder/termux-app/app/build/outputs/apk/debug/*arm64-v8a.apk')" "$APK"
+          sha256sum "$APK" | tee SHA256SUMS
+          ls -l "$APK"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: hermit-arm64
+          path: |
+            ${{ env.APK }}
+            SHA256SUMS
+          compression-level: 0
+
+      - name: Prerelease
+        if: github.event_name == 'workflow_dispatch'
+        run: |
+          tag="${NAME,,}-$LAB_VERSION"
+          if gh release view "$tag" >/dev/null 2>&1; then
+            echo "::error::release $tag exists; APKs are never replaced, bump LAB_VERSION"; exit 1
+          fi
+          printf '%s %s (%s), arm64. Built by the APK workflow, not tested on a phone.\n\nBootstrap: %s (renamed from %s)\nRun: %s\n\n```\n%s\n```\n' \
+            "$NAME" "$LAB_VERSION" "$PKG" "$BOOTSTRAP_TAG" "$BOOTSTRAP_PKG" \
+            "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" "$(cat SHA256SUMS)" > notes.md
+          gh release create "$tag" --prerelease --target "$GITHUB_SHA" --title "$NAME $LAB_VERSION (untested)" \
+            --notes-file notes.md "$APK" SHA256SUMS

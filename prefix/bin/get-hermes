@@ -1,0 +1,23 @@
+#!/data/data/com.lmxlab/files/usr/bin/bash
+# Install Hermes from Nous's Termux repo (etc/apt/sources.list.d/hermes-agent.list).
+# apt hands every downloaded package to etc/apt/apt.conf.d/99lmxlab-retarget first, which
+# rewrites com.termux to this app's prefix. Safe to run again.
+set -u
+PREFIX=${PREFIX:-/data/data/com.lmxlab/files/usr}
+mark=$PREFIX/var/lib/lmxlab/get-hermes.done
+if command -v hermes >/dev/null 2>&1; then
+	mkdir -p "${mark%/*}" && touch "$mark"
+	echo "Hermes is already installed. Try: hermes --version"
+	exit 0
+fi
+echo "Installing Hermes: about 200 MB to download, 900 MB on disk, a few minutes."
+apt-get update || echo "Some package lists did not update; trying anyway."
+if apt-get install -y hermes-agent; then
+	mkdir -p "${mark%/*}" && touch "$mark"
+	echo
+	echo "Hermes is in. Next: hermes setup"
+else
+	echo
+	echo "Hermes did not install. Run get-hermes to try again."
+	exit 1
+fi
