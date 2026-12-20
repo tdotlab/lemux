@@ -143,6 +143,7 @@ public abstract class LemuxActivity extends androidx.appcompat.app.AppCompatActi
     // ------------------------------------------------------------------ starting up
 
     private void afterBootstrap() {
+        Lemux.ensureHome();
         try { startBackgroundService(); } catch (Exception ignored) {}
         mStarted = true;
         if (Lemux.installed()) work(() -> Lemux.healInstalled(this));

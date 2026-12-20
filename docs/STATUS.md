@@ -6,7 +6,8 @@ State as of 2026-12-20. Rewrite this file in place when it changes; Git keeps th
 
 | Thing | Version | State |
 |---|---|---|
-| **Lemux** (`com.lmxlab`), Hermes in the APK, native cohesive app | 0.5.0, tag `lemux-0.5.0` | Verified locally in Docker (`:app:assembleDebug`, `:app:lintDebug` 0 errors, 15/15 `LemuxSmokeTest` Robolectric tests pass) and dispatched to CI. **Not yet run on a phone.** |
+| **Lemux** (`com.lmxlab`), Hermes in the APK, native cohesive app | 0.5.1, tag `lemux-0.5.1` | Hotfix for fresh-install `ENOENT` in `Lemux.run()` (missing `$HOME` before `Terminal 1` starts); verified in Docker (`16/16` `LemuxSmokeTest`, `:app:assembleDebug`, `:app:lintDebug` 0 errors). **Not yet run on a phone.** |
+| Lemux 0.5.0 | tag `lemux-0.5.0` | Failed on fresh install (`error=2, No such file or directory` launching bash in missing `$HOME` because eager `Terminal 1` creation was removed). Fixed in 0.5.1 |
 | Lemux 0.4.0 | tag `lemux-0.4.0` | Tested on a real arm64 phone (2026-12-20): chat rendering, drawer, dictation, voice turn, and look all improved markedly. Found secondary-profile `API_SERVER_KEY` 401 bug, terminal session multiplication, awkward provider-first model switching, camera `FileProvider` path error, duplicate model entries, and UX gap between main chat/side chats and cron/artifacts. Superseded by 0.5.0 |
 | Lemux 0.3.0 | tag `lemux-0.3.0` | Tested on a real arm64 phone (2026-12-20): offline bundled `.deb` install (~16 s), native ChatGPT device-code OAuth + live model picker via `hermes serve`, profile creation, and gateway all worked. Found a blank-chat `Composer` spacer height bug, a CLI telemetry prompt, cold-start waits, and terminal-fallback seams in `Files`/`Agent`/`Settings`. Superseded by 0.4.0 |
 | Lemux 0.2.1 | tag `lemux-0.2.1` | Earlier launch-crash fix on the old download flow. Superseded |

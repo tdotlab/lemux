@@ -29,6 +29,14 @@ final class Lemux {
 
     static String prefix() { return TermuxConstants.TERMUX_PREFIX_DIR_PATH; }
     static String home() { return TermuxConstants.TERMUX_HOME_DIR_PATH; }
+    static File ensureHome() {
+        File h = new File(home());
+        if (!h.isDirectory()) {
+            //noinspection ResultOfMethodCallIgnored
+            h.mkdirs();
+        }
+        return h;
+    }
     static String hermesBin() { return prefix() + "/bin/hermes"; }
     static boolean installed() { return new File(hermesBin()).canExecute(); }
 
@@ -65,7 +73,7 @@ final class Lemux {
         String bash = prefix() + "/bin/bash";
         if (!new File(bash).canExecute()) bash = prefix() + "/bin/sh";
         ProcessBuilder pb = new ProcessBuilder(bash, "-c", script);
-        pb.directory(new File(home()));
+        pb.directory(ensureHome());
         pb.redirectErrorStream(true);
         pb.environment().clear();
         pb.environment().putAll(environment(ctx));
@@ -112,6 +120,7 @@ final class Lemux {
      *  No network. Returns dpkg's exit code, or -2 when this APK carries no Hermes (use get-hermes). */
     static int installBundled(Context ctx, Lines out) {
         if (!bundled(ctx)) return -2;
+        ensureHome();
         File tmp = new File(prefix() + "/tmp/lemux-" + BUNDLED_DEB);
         //noinspection ResultOfMethodCallIgnored
         tmp.getParentFile().mkdirs();
@@ -133,6 +142,8 @@ final class Lemux {
             return -1;
         }
         String script = "set -e\n"
+            + "if [ -x \"$PREFIX/etc/termux/termux-bootstrap/second-stage/termux-bootstrap-second-stage.sh\" ]; then "
+            + "DEBIAN_FRONTEND=noninteractive \"$PREFIX/etc/termux/termux-bootstrap/second-stage/termux-bootstrap-second-stage.sh\" </dev/null || true; fi\n"
             + "dpkg -i " + q(tmp.getAbsolutePath()) + "\n"
             + "rm -f " + q(tmp.getAbsolutePath()) + "\n"
             + "mkdir -p \"$PREFIX/var/lib/lmxlab\" && touch \"$PREFIX/var/lib/lmxlab/get-hermes.done\"\n"

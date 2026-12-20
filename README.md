@@ -6,7 +6,7 @@ and Termux.
 
 ## Status
 
-**Lemux 0.5.0** is the cohesive app: Hermes ships inside the APK and installs itself offline on
+**Lemux 0.5.1** is the cohesive app: Hermes ships inside the APK and installs itself offline on
 first launch; the main chat is Home (default: Hermes), side chats sit in a slide-in `ChatDrawer`,
 a compact composer model pill opens a grouped per-chat model picker, cron jobs live inline in the
 agent profile, and `Files` combines expandable `System` folder dropdowns, a `Browse` explorer, and

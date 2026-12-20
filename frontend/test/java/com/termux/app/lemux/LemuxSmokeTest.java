@@ -453,6 +453,22 @@ public class LemuxSmokeTest {
         c.pause().stop().destroy();
     }
 
+    /** Regression guard for the 0.5.0 fresh-install ENOENT when $HOME didn't exist yet. */
+    @Test
+    public void runCreatesMissingHomeDir() throws Exception {
+        rm(mHome);
+        Assert.assertFalse("home should start absent", mHome.exists());
+        File sh = new File(mPrefix, "bin/sh");
+        write(sh, "#!/bin/sh\nexit 0\n");
+        Assert.assertTrue(sh.setExecutable(true));
+        ActivityController<TestActivity> c = Robolectric.buildActivity(TestActivity.class).setup();
+        final java.util.List<String> lines = new java.util.ArrayList<>();
+        int code = Lemux.run(c.get(), "true", lines::add, 5000);
+        Assert.assertTrue("Lemux.run should create missing $HOME", mHome.isDirectory());
+        Assert.assertEquals("unexpected output: " + lines, 0, code);
+        c.pause().stop().destroy();
+    }
+
     private static int countText(android.view.View v, String text) {
         int count = 0;
         if (v instanceof android.widget.TextView && text.contentEquals(((android.widget.TextView) v).getText())) count++;

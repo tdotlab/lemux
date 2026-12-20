@@ -111,7 +111,7 @@ final class Backend {
         if (!new File(bash).canExecute()) bash = Lemux.prefix() + "/bin/sh";
         ProcessBuilder pb = new ProcessBuilder(bash, "-c",
             "exec " + Lemux.q(Lemux.hermesBin()) + " serve --host 127.0.0.1 --port " + PORT + " </dev/null");
-        pb.directory(new File(Lemux.home()));
+        pb.directory(Lemux.ensureHome());
         pb.redirectErrorStream(true);
         pb.environment().clear();
         pb.environment().putAll(Lemux.environment(ctx));
