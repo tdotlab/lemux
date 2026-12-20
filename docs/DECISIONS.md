@@ -48,3 +48,28 @@ bootstrap run, and the terminal is always a tap away.
 
 **Only the default Hermes profile ships (2026-12-20, Taylor).** Other agents are created in
 the app as Hermes profiles. The "make another agent" card on a one-agent home has an X.
+
+**Hermes version is whatever Nous's canary repo serves (2026-12-19).** No pin, no mirror. The
+trade is knowingly accepted: the Termux lane is frozen at the 2026-12-04 canary, so installs are
+repeatable today, but a repo change would break first-run install. The fallback is building from
+Hermes's `scripts/termux/`.
+
+**No Compose, no XML layouts (2026-12-20).** The native front end is views built in Java 8 code
+so it compiles inside the termux-app Gradle project with only what Termux ships (AndroidX,
+RecyclerView, Markwon), no new dependencies, and works at minSdk 21.
+
+**Design pass 3 is the foundation (2026-12-19, Taylor).** Lean on the Hermes mobile app's layout but
+cleaner: near-black monochrome, colour only from each agent. Pass 2 (moss palette, Figtree, tab bar,
+agents rail) was rejected as "slop". Bots are slightly 3D (gloss, rim, contact shadow) and animate
+(breathe, glance, blink, hop on tap) behind a Motion switch.
+
+**Tests before APKs (2026-12-20).** Lemux 0.2.0 crashed at launch twice before anyone could run it.
+`LemuxSmokeTest` drives each launch path against a fake Hermes and runs in the same container as the build.
+It is the minimum gate; it does not replace a phone.
+
+**Phone testing is Taylor's call (standing).** Ask before installing anything on a phone. arm64 builds go
+on the S25 Ultra; the A10e is 32-bit and not a Lemux target.
+
+**Docs live in the repo (2026-12-20, Taylor).** Cloud sessions are throwaway and other agents (Gemini/Antigravity)
+cannot read them, so the repo docs and the brain note are the only memory. STATUS.md is rewritten in place;
+history belongs to Git.
