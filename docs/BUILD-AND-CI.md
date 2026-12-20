@@ -29,14 +29,20 @@ Logs are only readable after a job ends. Creating a release directly from a clou
    `apk/rename-bootstrap.py` (`com.cdxlab` -> `PKG`; handles gzip man pages, dpkg md5sums, the `am.apk`
    dex checksum + SHA-1), `apk/fix-bootstrap.py` (drop `DROP_PACKAGES`, fill empty `TERMUX_PACKAGE_MANAGER`/`ARCH`),
    `apk/add-prefix.py` (merge `prefix/`, swapping `com.lmxlab` for `PKG` inside the files).
-3. **Builder**: `ghcr.io/termux/package-builder` container, files copied in with `docker cp`.
-4. **APK**: `apk/build-app.sh` checks out termux-app at the pinned commit, copies `frontend/`
-   in when `FRONT` is set, runs `patch-termux.py` and `patch-manifest.py`, renames the package, builds
-   `:app:assembleDebug` arm64.
-5. Upload artifact (optional), prerelease (dispatch only).
+3. **Hermes** (when `HERMES_DEB_URL` is set, i.e. Lemux): download the deb, check `HERMES_DEB_SHA256`,
+   retarget it with `prefix/libexec/lmxlab/retarget.py --deb` (package swapped to `PKG`), fail if any
+   `com.termux/` path is left, re-xz the data member (335 MB -> 197 MB).
+4. **Builder**: `ghcr.io/termux/package-builder` container, files copied in with `docker cp`.
+5. **APK**: `apk/build-app.sh` checks out termux-app at the pinned commit, copies `frontend/`
+   in when `FRONT` is set, stores `HERMES_DEB` as `assets/hermes-agent.deb` (`noCompress`), runs
+   `patch-termux.py` and `patch-manifest.py`, renames the package, builds `:app:assembleDebug` arm64,
+   then checks the bootstrap and the Hermes asset (stored, same sha256) are in the APK.
+6. Upload artifact (optional), prerelease (dispatch only). Lemux APKs are ~350 MB with Hermes inside.
 
 The inputs: `PKG`, `NAME`, `LAB_VERSION`, `RES_DIR` (launcher icon), `FRONT_DIR` (empty for Hermit),
-`BOOTSTRAP_TAG`, `BOOTSTRAP_SHA256`, `BOOTSTRAP_PKG`, `DROP_PACKAGES`. The package must be 10 characters,
+`BOOTSTRAP_TAG`, `BOOTSTRAP_SHA256`, `BOOTSTRAP_PKG`, `DROP_PACKAGES`, and for Lemux `HERMES_DEB_URL` +
+`HERMES_DEB_SHA256` (empty URL = no bundled Hermes; the app falls back to `get-hermes`). To move to a
+newer Hermes, change both and bump `LAB_VERSION`. The package must be 10 characters,
 start with `com.`, and sort between `com.android.shell` and `com.termux` (termux-am's dex string table must
 stay ordered; `com.tnxlab` fails, `com.lmxlab`, `com.hermit`, `com.tenrex` pass).
 

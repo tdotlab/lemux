@@ -26,7 +26,9 @@ Things that cost time once. Check here before debugging build or Hermes trouble.
 
 ## Build and CI
 
-- Termux's `TermuxInstaller` reads the whole bootstrap zip into memory. Do not embed Hermes (870 MB) in it.
+- Termux's `TermuxInstaller` reads the whole bootstrap zip into memory. Do not embed Hermes (870 MB) in it; it rides as a stored APK asset instead.
+- `retarget.py --deb` repacks data as gzip -1, which turns the 197 MB Hermes deb into 335 MB. The workflow re-xz's it before embedding. Keep the asset `noCompress` (`build-app.sh` appends it): aapt deflating 200 MB is slow and gains nothing on an xz payload.
+- `build-app.sh` only runs its post-build checks (bootstrap and Hermes embedded) when `GRADLE_TASKS` is exactly `:app:assembleDebug`.
 - `patch-termux.py` asserts every anchor. When upstream termux-app moves, the build fails by design; update the anchors rather than loosening the asserts. The termux-app commit is pinned.
 - Robolectric 4.10 (termux-app's pin) cannot run on the container's JDK 21; `build-app.sh` bumps it to 4.14.1. Robolectric downloads its android-all jars from Maven Central at test time regardless of Gradle repos; see [TESTING.md](TESTING.md) for the proxy workaround.
 - Actions artifact storage is full on the `tdotlab` account (2026-12-20); `upload-artifact` fails account-wide. The workflow marks it `continue-on-error`.
@@ -38,7 +40,9 @@ Things that cost time once. Check here before debugging build or Hermes trouble.
 ## App code
 
 - 0.2.0 crashed on launch twice (a `ClassCastException` in `HomeScreen.chatRow` and a null session title). Both were invisible until a Robolectric launch test existed. Run it before every APK.
-- Java 8 source level and minSdk 21: run `:app:lintDebug` to catch calls newer than API 21.
+- Java 8 source level and minSdk 21: run `:app:lintDebug` to catch calls newer than API 21. Lambdas capture only effectively-final locals; reassigning an exit code before `a.ui(() -> ...)` fails the compile.
+- `hermes serve` needs `HERMES_DASHBOARD_SESSION_TOKEN` (Lemux passes `file:~/.hermes/lemux-backend.token`) and the `X-Hermes-Session-Token` header on everything but `/api/status`. Calls for a non-default agent need `profile=<id>`, or they change the default agent.
+- `POST /api/model/set` can answer `confirm_required` for expensive models; resend with `confirm_expensive_model: true` only after the user agrees (`ModelSetup.apply`).
 - The terminal tab keeps Termux's own `terminal-view`; the chat never draws into it. The sessions drawer is disabled; the app's sessions sheet replaces it.
 - Mockup gotcha: in the design canvas, CSS selectors do not reach SVG `<use>` clones; animate the bots' blink through a custom property (`var(--lx-blink)`), which does inherit. Only matters if the mockups are edited.
 

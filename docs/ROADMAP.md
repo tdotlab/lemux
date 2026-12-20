@@ -6,16 +6,20 @@ rewritten to get there. Order below is the intended order, not a promise.
 
 ## Now: prove it on a phone
 
-Lemux 0.2.1 on the S25 Ultra: first-run flow, a chat turn, a tool call, an approval card, a file
+Lemux 0.3.0 on the S25 Ultra: first-run flow, a chat turn, a tool call, an approval card, a file
 attachment, voice to text. Collect crash reports (`files/lemux-crash.txt`, shown on next launch).
 Details in [STATUS.md](STATUS.md).
 
 ## Next: remove the seams we already know about
 
-- **Hermes in the APK, or installed silently.** First-run download is ~200 MB plus ~870 MB on disk. Options: ship it inside the bootstrap (needs a streamed bootstrap installer, because Termux reads the zip into memory), or keep the download but make it a native progress screen instead of a terminal transcript. Decide with real phone numbers.
-- **Native model/provider setup for every provider.** API-key providers are native today; sign-in (OAuth) providers hand off to the terminal. Drive Hermes's login flow from a native screen.
-- **Gateway extras (Telegram, Slack, Discord) from the app.** Today: `hermes-extra NAME` in the terminal. Add a native switch that runs it.
-- **Updates.** Hermes updates through `apt` and the retarget hook; surface "update available" and run it from Settings. Check what `hermes update` does to the hermes-extra packages.
+Done in 0.3.0: Hermes inside the APK (asset + `dpkg -i`), and every provider, sign-in, key and model
+choice as native UI through `hermes serve`. What still sends the user to the terminal, all in
+`AgentScreen.java`:
+
+- **Messaging gateways (Telegram, Slack, Discord, ...).** The row runs `hermes gateway setup` in the terminal (line ~113). `hermes serve` already has the endpoints (`hermes_cli/web_server.py` messaging routes; Hermes Desktop uses them): list platforms, save tokens, pairing, start/stop. Build a native screen on `Backend`, and run `hermes-extra NAME` for the platform's Python extra.
+- **Skills and cron jobs.** "Browse" and "List" open `skills list` / `cron list` in the terminal (lines ~289, ~348). The backend has skills and cron routes too; make them native lists with toggles.
+- **Updates.** Hermes updates through `apt` and the retarget hook (`get-hermes`'s path); the bundled deb only covers first install. Surface "update available" and run it from Settings. Check what an upgrade does to the hermes-extra packages.
+- **APK size.** The bundled deb adds ~205 MB and the APK copy stays on the phone after install. If that hurts, split it out (Play-style asset pack or a second "Hermes payload" APK) rather than going back to a download.
 - **Phone-power permissions** (Off / Ask / Allow for camera, location, files, notifications and similar): proposed, not reviewed by Taylor. Needs a design pass before any code.
 - **Welcome and Fresh boards** from the mockups: provider pick, a one-agent home with a dismissible "make another agent" card (the dismiss X exists).
 
@@ -36,7 +40,8 @@ settings. The pass 2 look (moss palette, Figtree, tab bar, agents rail) is rejec
 
 ## Models for the work (project instruction asks for a recommendation)
 
-Phone-test triage and small fixes: Sonnet, high (cheap, the feedback loop is the cost). The native
-install/progress screens and the Hermes patching: Opus, high (cross-cutting, Android + Python).
+Phone-test triage and small fixes: Sonnet, high (cheap, the feedback loop is the cost). Native
+gateway/skills/cron screens on `hermes serve`: Sonnet, high (the pattern exists in `ModelSetup`). Hermes
+patching and anything that breaks the bundled install: Opus, high (cross-cutting, Android + Python).
 Docs refreshes and doc-only commits: Haiku or Sonnet. For Codex: Sol for build/CI debugging, Luna
 for small edits.

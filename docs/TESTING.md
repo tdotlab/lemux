@@ -4,9 +4,18 @@
 
 `frontend/test/java/com/termux/app/lemux/LemuxSmokeTest.java` drives `LemuxActivity` through
 its launch paths on the JVM: Hermes not installed, installed but not signed in, signed in
-(home screen + gateway against a fake Hermes on 127.0.0.1:8652), and the crash report shown
-on the next launch. It caught both 0.2.0 launch crashes (a `ClassCastException` in
+(home screen + gateway against a fake Hermes on 127.0.0.1:8652), the crash report shown
+on the next launch, and two full native setups against a fake `hermes serve` on 8653:
+`chatGptSignInIsNative` (device-code start, poll, recommended model, exact `/api/model/set` body,
+lands on Home and never touches the terminal) and `apiKeyIsCheckedAndSaved` (validate, `PUT /api/env`,
+model set). It caught both 0.2.0 launch crashes (a `ClassCastException` in
 `HomeScreen.chatRow` and a null session title), so run it before every APK.
+
+The fake server is a raw `ServerSocket` (`serve(port)`; `com.sun.net.httpserver` was not
+usable from the test). It records every request as
+`"METHOD /path?query body"` in `mCalls`, and `backend(method, path)` holds the canned
+`hermes serve` answers. Add a case there when the app calls a new endpoint, and assert the exact
+body with `called(...)`.
 
 It runs inside the same build container as the APK (`ghcr.io/termux/package-builder`), through
 `apk/build-app.sh`, which copies `frontend/test/` into termux-app and bumps Robolectric to
@@ -36,7 +45,14 @@ container is in [FRONTEND.md](FRONTEND.md).
 
 ## Lint and compile
 
-`GRADLE_TASKS=":app:assembleDebug :app:lintDebug"` with the same environment.
+`GRADLE_TASKS=":app:assembleDebug :app:lintDebug"` with the same environment. Add
+`HERMES_DEB=<a retargeted deb>` to build with Hermes inside; with `GRADLE_TASKS` exactly
+`:app:assembleDebug`, `build-app.sh` then checks the asset is stored and byte-identical.
+
+A cloud session that already has the container set up (`lmx-build`, a `runtest.sh` wrapper holding the
+environment above) runs: copy `frontend/` to `/home/builder/lmx-front` with `docker cp`, `chown -R builder`
+as root, then `docker exec lmx-build bash /home/builder/runtest.sh` (override with `-e GRADLE_TASKS=...`).
+Containers do not survive the session; rebuild from this page.
 
 ## Hermes in emulation
 

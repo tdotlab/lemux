@@ -6,12 +6,14 @@ and Termux.
 
 ## Status
 
-**Lemux 0.2.1** is the real app so far: native chat screens over Hermes's local API
-(127.0.0.1:8652), agents with editable SOUL, MEMORY and USER files, voice to text, photo
-and file attachments, a Files view, animated bots (with a Motion switch) and the terminal as a
-second tab. It compiles, passes lint and a Robolectric launch test, and is tagged
-[`lemux-0.2.1`](https://github.com/tdotlab/lemux/releases/tag/lemux-0.2.1) (0.2.0 crashed at
-launch; its prerelease is superseded). **It has not been on a phone yet.** Full state and next
+**Lemux 0.3.0** is the real app so far: Hermes ships inside the APK and installs itself on
+first launch with no download; every Hermes setup step (provider, sign-in, API key, model) is a
+native screen driven through Hermes's own backend (`hermes serve`), never the terminal. Then
+native chat over Hermes's local API (127.0.0.1:8652), agents with editable SOUL, MEMORY and USER
+files, voice to text, photo and file attachments, a Files view, animated bots (with a Motion
+switch) and the terminal as a second tab. It compiles, passes lint and the Robolectric tests.
+[`lemux-0.2.1`](https://github.com/tdotlab/lemux/releases/tag/lemux-0.2.1) is the launch-crash fix
+on the old flow. **No Lemux build has been on a phone yet.** Full state and next
 steps: [docs/STATUS.md](docs/STATUS.md). How it is put together: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
 Also here:
@@ -30,7 +32,7 @@ Its gateway could not add Telegram (Hermes compiles every native dependency on A
 retargeted on the fly, and completes a real agent turn with a terminal tool call (emulated).
 Details and caveats in [docs/HERMES-ON-TERMUX.md](docs/HERMES-ON-TERMUX.md).
 
-Next: Lemux 0.2.1 on a real phone, then tool calls there (terminal, Node, ffmpeg). Plan: [docs/ROADMAP.md](docs/ROADMAP.md).
+Next: Lemux 0.3.0 on a real phone, then tool calls there (terminal, Node, ffmpeg). Plan: [docs/ROADMAP.md](docs/ROADMAP.md).
 
 ## Documentation
 

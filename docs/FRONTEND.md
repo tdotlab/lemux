@@ -16,7 +16,7 @@ instead of half-patching. `patch-manifest.py` adds `RECORD_AUDIO` (dictation) an
 FileProvider (`<pkg>.fileprovider`, `res/xml/lmxlab_file_paths.xml`) for opening, sharing
 and camera capture.
 
-`LemuxActivity` keeps a stack of `Screen`s: Welcome (first run, installs Hermes),
+`LemuxActivity` keeps a stack of `Screen`s: Welcome (first run: installs the Hermes that ships in the APK, then provider setup),
 Home (agents and recent chats), Chat, Agent (one agent's page: SOUL/MEMORY/USER cards,
 model, approvals, jobs), Create (new agent or edit its name and look), Files, FileEdit,
 Settings. `Ui`, `Sheets` and `Screen` hold the shared look; `BotView`/`Shapes` draw the
@@ -31,6 +31,13 @@ already 32+ characters) into `~/.hermes/.env`, and `Gateway` starts it with
 `Hermes` is the HTTP client (Bearer key); other agents are Hermes profiles reached under
 `/p/<profile>/`. Chat streams (SSE) live in `Runs`, not in screens, because Hermes treats a
 dropped connection as an interrupt: leaving a chat must not stop its turn.
+
+Setup is the other channel. `Backend` starts `hermes serve` (Hermes Desktop's headless
+backend) on 127.0.0.1:8653 with a private session token and `ModelSetup` drives it: OAuth
+sign-ins (device code shown as a big code plus Open; PKCE opens the browser and takes the
+pasted code), key validation and storage, the model list, model selection. Nothing about a
+provider is hard-coded beyond the short list on the Welcome screen; the full list comes from
+`/api/providers/oauth` and `/api/model/options`.
 
 Only the default Hermes profile ships; more agents are made in the app (`Agents.create`,
 `hermes profile create --clone`).

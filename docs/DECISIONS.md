@@ -49,10 +49,11 @@ bootstrap run, and the terminal is always a tap away.
 **Only the default Hermes profile ships (2026-12-20, Taylor).** Other agents are created in
 the app as Hermes profiles. The "make another agent" card on a one-agent home has an X.
 
-**Hermes version is whatever Nous's canary repo serves (2026-12-19).** No pin, no mirror. The
-trade is knowingly accepted: the Termux lane is frozen at the 2026-12-04 canary, so installs are
-repeatable today, but a repo change would break first-run install. The fallback is building from
-Hermes's `scripts/termux/`.
+**The first-install Hermes is pinned; updates follow Nous's canary repo (2026-12-20).** The deb
+bundled in the APK is pinned by URL and sha256 in `apk/lemux.env` (today
+`0.23.6~canary.20261204T064749Z-1`), so a build is repeatable and first launch needs no network.
+`get-hermes`/apt (fallback and updates) take whatever the canary repo serves. If Nous drops the
+Termux lane, the fallback is building from Hermes's `scripts/termux/`.
 
 **No Compose, no XML layouts (2026-12-20).** The native front end is views built in Java 8 code
 so it compiles inside the termux-app Gradle project with only what Termux ships (AndroidX,
@@ -73,3 +74,16 @@ on the S25 Ultra; the A10e is 32-bit and not a Lemux target.
 **Docs live in the repo (2026-12-20, Taylor).** Cloud sessions are throwaway and other agents (Gemini/Antigravity)
 cannot read them, so the repo docs and the brain note are the only memory. STATUS.md is rewritten in place;
 history belongs to Git.
+
+**Hermes ships inside the APK (2026-12-20, Taylor: "It should already be installed").** As a stored
+asset, not in the bootstrap (Termux reads the bootstrap zip into memory). First launch copies it out and
+runs `dpkg -i`, so apt still owns the package and later upgrades work. Accepted cost: a ~350 MB APK, and the
+asset copy stays on the phone. The CI recompresses the retargeted deb with xz, because `retarget.py` writes
+gzip -1 (fast on a phone) and that would make it 335 MB instead of 197 MB.
+
+**Setup drives Hermes's own backend, not a re-implementation (2026-12-20).** Taylor allowed patching or
+rewriting Hermes, but `hermes serve` (the headless server behind Hermes Desktop) already exposes provider
+OAuth (device code and PKCE), key validation, `.env` writes, the model catalog with a recommended default,
+and model selection with Hermes's own expensive-model guard. Lemux calls it on 127.0.0.1:8653 with its own
+session token. Every Hermes provider works natively with no Lemux-side provider logic to keep in sync, and
+no part of Hermes is stripped. The CLI paths stay as fallbacks if the backend does not come up.

@@ -15,7 +15,8 @@ first, then docs/STATUS.md. Assume you have no access to earlier sessions: the d
 ## Rules
 
 - Native code is in `frontend/` (Java 8, views in code, minSdk 21; run `:app:lintDebug` and `LemuxSmokeTest` before every APK).
-- APKs: `apk/` and `.github/workflows/apk.yml`. Lemux inputs in `apk/lemux.env`, Hermit (the spare terminal build, `com.hermit`) in `apk/apk.env`. Bump `LAB_VERSION` for every published APK; published APKs are never replaced.
+- Setup screens talk to `hermes serve` on 127.0.0.1:8653 (`Backend`, `ModelSetup`); chat talks to the gateway API on 8652. Don't send users to the terminal for anything routine; that is the product goal.
+- APKs: `apk/` and `.github/workflows/apk.yml`. Lemux bundles the Hermes deb pinned in `apk/lemux.env` (`HERMES_DEB_URL`/`SHA256`). Lemux inputs in `apk/lemux.env`, Hermit (the spare terminal build, `com.hermit`) in `apk/apk.env`. Bump `LAB_VERSION` for every published APK; published APKs are never replaced.
 - Files under `prefix/` install into `$PREFIX`; `apk/add-prefix.py` swaps `com.lmxlab` for the APK's package.
 - Emulated test in `test/emu/emu.sh` (Docker + qemu, no `--privileged`). Ask before adding capabilities or `--privileged`, and before installing anything on a phone (arm64 builds go on the S25 Ultra, not the 32-bit A10e).
 - Threads run in throwaway cloud containers: commit and push as you go. Update the docs (STATUS first) when something material changes; fix the existing doc, do not add a duplicate.

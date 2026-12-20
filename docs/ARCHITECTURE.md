@@ -9,9 +9,11 @@ for what is done and what is not, [STATUS.md](STATUS.md).
 Lemux is a fork of the Termux Android app, renamed to package `com.lmxlab`, with native
 Java chat screens patched in front of Termux's terminal. A real Hermes Agent
 (Nous Research) runs inside the app's own Termux prefix. The screens never run Hermes
-in-process: they talk to Hermes's built-in HTTP API server on `127.0.0.1:8652`. Hermes comes from
-Nous's official aarch64 Termux `.deb`, installed on first launch through `apt`, with every file
-rewritten from `com.termux` to `com.lmxlab` on the way in. Everything is built in GitHub Actions;
+in-process: chat goes to Hermes's built-in HTTP API server on `127.0.0.1:8652`, and setup
+(providers, sign-ins, keys, models) goes to Hermes's own headless backend, `hermes serve`, on
+`127.0.0.1:8653`. Hermes comes from Nous's official aarch64 Termux `.deb`, rewritten from
+`com.termux` to `com.lmxlab` in CI and carried inside the APK as an asset; first launch
+`dpkg -i`s it with no network. Everything is built in GitHub Actions;
 no machine of Taylor's is involved.
 
 ```
@@ -21,9 +23,10 @@ no machine of Taylor's is involved.
  |   Screen stack: Welcome, Home, Chat,        (Termux's own terminal,   |
  |   Agent, Create, Files, FileEdit, Settings   patched colours/keys)    |
  |        |                                                              |
- |        | HTTP + SSE, Bearer API_SERVER_KEY                            |
- |        v                                                              |
- |  Hermes gateway (python, in $PREFIX)  127.0.0.1:8652                  |
+ |        | chat: HTTP + SSE,          setup: HTTP,                      |
+ |        | Bearer API_SERVER_KEY      X-Hermes-Session-Token            |
+ |        v                            v                                 |
+ |  Hermes gateway  127.0.0.1:8652    hermes serve  127.0.0.1:8653       |
  |    /p/<profile>/...  one Hermes profile = one "agent"                 |
  |    ~/.hermes/.env, config, sessions, SOUL.md MEMORY.md USER.md        |
  +--------------------------------------------------------------------+
@@ -66,9 +69,18 @@ The bootstrap zip is Tenrex's `ci-bootstrap-f1cec3c` (built in the public repo
 target package, `apk/fix-bootstrap.py` drops the two broken packages and fills two empty
 variables (see [GOTCHAS.md](GOTCHAS.md)), and `apk/add-prefix.py` merges `prefix/` into it.
 
-Hermes is **not** in the APK (870 MB installed; Termux reads the whole bootstrap into memory).
-On first run the Welcome screen runs `get-hermes`, which does `apt-get install hermes-agent`
-from Nous's canary repo. An apt `Pre-Install-Pkgs` hook (`prefix/etc/apt/apt.conf.d/99lmxlab-retarget`)
+Hermes is **in the APK, but not in the bootstrap** (Termux reads the whole bootstrap zip into
+memory; Hermes is 870 MB installed). CI downloads the pinned deb (`HERMES_DEB_URL` and
+`HERMES_DEB_SHA256` in `apk/lemux.env`), retargets it with `retarget.py --deb`, recompresses its
+data member with xz (197 MB) and `build-app.sh` stores it uncompressed as
+`assets/hermes-agent.deb`. On first run the Welcome screen (`Lemux.installBundled`) copies the asset
+to `$PREFIX/tmp`, runs `dpkg -i`, deletes the copy and starts `hermes-extra telegram` in the
+background. The deb has no Depends (it carries its own Python, Node and venv) and its postinst only
+symlinks `hermes`, `hermes-agent` and `hermes-acp` into `$PREFIX/bin`, so dpkg alone is enough and
+apt still knows the package. Cost: the APK is about 205 MB bigger and that copy stays on the phone.
+
+If the asset is missing or `dpkg` fails, the Welcome screen falls back to `get-hermes`, which does
+`apt-get install hermes-agent` from Nous's canary repo; that path also serves updates. An apt `Pre-Install-Pkgs` hook (`prefix/etc/apt/apt.conf.d/99lmxlab-retarget`)
 passes each downloaded deb through `prefix/libexec/lmxlab/retarget.py`, which streams the archive and
 rewrites `com.termux` to the app's package (about 220 MB peak instead of 1.8 GB in memory). Then
 `hermes-extra telegram` adds the gateway extra without compiling (Hermes's own lazy install
@@ -80,17 +92,20 @@ One activity. `LemuxActivity` (abstract, in `frontend/`) holds a stack of `Scree
 two tabs: the chat side and Termux's terminal. `TermuxActivity` is patched to extend it and
 implements the hooks (`ensureBootstrap`, session list, `openTerminalSettings`, ...). Launch flow
 (`LemuxActivity.start`, around line 135): show a stored crash report if there is one, else
-Welcome(INSTALL) if `Lemux.installed()` is false, Welcome(PROVIDER) if no provider key is set,
-else Home.
+Welcome(INSTALL) if `Lemux.installed()` is false (it starts the bundled install by itself), Welcome(PROVIDER)
+if no provider is configured, else Home. Welcome(PROVIDER) warms up `hermes serve` while the user
+reads, and every provider row opens a native flow (`ModelSetup.choose`); the terminal button only
+appears after a failed install.
 
 | Class | What it does |
 |---|---|
-| `Lemux` | Constants (`PORT=8652`, `HOST`), paths, `environment()`, `run()` (shell with no TTY, streamed output), `ensureApiConfig()` (writes API server settings into `~/.hermes/.env`), `.env` read/write |
+| `Lemux` | Constants (`PORT=8652`, `HOST`), paths, `installBundled()` (asset -> `dpkg -i`), `environment()`, `run()` (shell with no TTY, streamed output), `ensureApiConfig()` (writes API server settings into `~/.hermes/.env`), `.env` read/write |
 | `Gateway` | Singleton: states STOPPED/STARTING/READY/FAILED; `ensure()` runs `hermes gateway ensure` (or `restart --detach -y`) and polls `Hermes.healthy()` for up to 45 s; maps exit codes 3-7 to human messages |
 | `Hermes` | HTTP client for the API: sessions, messages, jobs, approvals, stop, and `chat()` which returns an SSE `Stream`. Profile `default` is the bare base URL; any other profile is `/p/<profile>/` |
 | `Runs` | In-flight chat turns keyed `profile/session`. The SSE stream lives here, not in a screen, because Hermes treats a dropped connection as an interrupt. Holds text, thinking, tool `Step`s, pending approval |
 | `Agents` | Agents = Hermes profiles (default = Hermes itself; others under `~/.hermes/profiles/`). Look (shape, colour) lives in the app's SharedPreferences `lemux`. Providers list, per-agent `.env`, `hermes -p <id> ...` commands |
-| `ModelSetup` | Pick provider, key, model. API-key providers write the agent's `.env`; sign-in providers hand off to the terminal where Hermes runs its own OAuth |
+| `Backend` | Starts and talks to `hermes serve` on 8653 (Hermes Desktop's headless backend). Session token in `~/.hermes/lemux-backend.token`, passed as `HERMES_DASHBOARD_SESSION_TOKEN=file:...`; `ensure()` waits up to 180 s for `/api/status` |
+| `ModelSetup` | All Hermes setup, native. Sign-in providers: `POST /api/providers/oauth/<id>/start`, then a device-code card (code + Open) or browser (PKCE, paste-back via `/submit`), polled with `/poll/<sid>?wait=20`. API-key providers: `/api/providers/validate`, then `PUT /api/env`. Then the model list (`/api/model/options`, recommended default marked) and `POST /api/model/set`, with Hermes's own expensive-model confirmation. "Every provider Hermes knows" lists the full catalog. Non-default agents pass `profile=`. CLI fallbacks remain if the backend won't start |
 | `HomeScreen`, `ChatScreen`, `AgentScreen`, `CreateScreen`, `WelcomeScreen`, `FilesScreen`, `FileEditScreen`, `SettingsScreen`, `CrashScreen` | The pages |
 | `Composer`, `SendView`, `MicView`, `WaveView`, `Dictation` | Message box, attach tray (photos, camera, files, agent files), voice to text |
 | `Files`, `ImageViewer` | Attachments out (block `[Attached files]` appended to the message, history turns it back into chips); images and documents coming back; open/share via the FileProvider |

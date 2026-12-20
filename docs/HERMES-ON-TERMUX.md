@@ -66,6 +66,14 @@ The match is `com\.termux` not followed by `.`, `:`, a letter, digit or `_`, so
 package through un-retargeted. `git`, because Hermes's default `hermes-mobile-app-connector`
 plugin clones with it. Both are plain Termux packages, retargeted like everything else.
 
+## Lemux: Hermes inside the APK
+
+Lemux does not download Hermes. CI retargets the pinned deb once (the same `retarget.py`, run with
+`--deb`), re-xz's it and stores it in the APK as `assets/hermes-agent.deb`; first launch copies it to
+`$PREFIX/tmp` and runs `dpkg -i` (`Lemux.installBundled`). The deb has no Depends and its postinst only
+makes the three `$PREFIX/bin` symlinks, so nothing else is needed. If that fails, the Welcome screen
+runs `get-hermes` below. Upgrades go through apt and the hook either way.
+
 ## Hermit: the first-run install
 
 Hermit's bootstrap is Tenrex's, renamed to `com.hermit`, with `prefix/` added
