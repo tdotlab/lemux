@@ -106,9 +106,10 @@ runs in-process and avoids it. With both raised, `hermes -z ... --yolo` passed t
 
 2026-12-20: Hermit 0.1.0 (`com.hermit`) on an arm64 phone. Hermes
 `0.23.6+canary.20261204T064749Z` started its interactive CLI in the app, with the Nous
-provider and `solar-mini-4-5:free`, and answered a chat turn in 5.5 s. No gateway watchdog
-or websocket timeouts showed up. Source: a screenshot from Taylor. Not yet exercised there:
-tool calls (terminal, code execution, browser), the bundled Node and ffmpeg.
+provider and `solar-mini-4-5:free`, and answered a chat turn in 5.5 s.
+Source: a screenshot from Taylor. Not yet exercised there:
+tool calls (terminal, code execution, browser), the bundled Node and ffmpeg, the gateway
+watchdog that emulation tripped.
 
 ## Still unknown
 
