@@ -78,3 +78,9 @@ To test an APK's bootstrap instead, build the zip the way the workflow does, the
 `LMX_PKG=com.hermit test/emu/emu.sh boot ZIP`, `up`, `get`.
 
 `prefix` and `hermes` need root too if Docker does (they chown the prefix to uid 1000).
+
+## License
+
+GPLv3 (see [LICENSE](LICENSE)), because the app is a Termux fork. Bundled third-party
+software and its source are listed in [NOTICE](NOTICE). Lemux is independent of Nous Research
+and the Termux project.

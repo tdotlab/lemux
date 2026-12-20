@@ -1,0 +1,44 @@
+Lemux
+=====
+
+Lemux's own code and scripts are licensed under the GNU General Public License,
+version 3 (see LICENSE). The app is a derivative of Termux's app, which is GPLv3-only, so
+the whole combined work is distributed under GPLv3.
+
+An APK built from this repository bundles other people's software. Each part keeps its
+own licence. This file says what is in it and where the source is.
+
+Termux app (GPLv3; terminal-emulator and terminal-view are Apache-2.0)
+  https://github.com/termux/termux-app
+  Built from the commit pinned as TERMUX_APP_REF in apk/build-app.sh. The patches Lemux
+  applies to it are in frontend/patch-termux.py and frontend/patch-manifest.py; the
+  native screens are under frontend/. Termux's own libraries (termux-shared, AndroidX,
+  Material Components, Markwon, Kotlin coroutines and others) come in through its Gradle
+  build under their own licences, mostly Apache-2.0.
+
+Termux bootstrap and packages (GPL, LGPL, BSD, MIT and others, per package)
+  The APK embeds a Termux bootstrap (apt, dpkg, bash, coreutils and so on), built from
+  https://github.com/termux/termux-packages by the recipe in
+  https://github.com/tdotlab/codex-logged-in-armv7 (workflow termux-bootstrap.yml; the
+  release tag and checksum are in apk/apk.env and apk/lemux.env). Source for every package
+  is available from termux-packages and from each package's upstream. apk/rename-bootstrap.py
+  and apk/fix-bootstrap.py change the package name and drop two broken packages; nothing
+  else in the bootstrap is modified.
+
+Hermes Agent (MIT, Copyright (c) 2025 Nous Research)
+  https://github.com/NousResearch/hermes-agent
+  Lemux bundles Nous's official aarch64 Termux .deb (URL and SHA-256 pinned in
+  apk/lemux.env), rewritten from com.termux to the app's package name. The deb carries its
+  own licence file and those of its Python, Node and other bundled components under
+  usr/lib/hermes-agent. prefix/etc/apt/ holds Nous's public apt source and signing key.
+  Lemux is an independent project and is not affiliated with or endorsed by Nous Research
+  or the Termux project.
+
+Geist and Geist Mono fonts (SIL Open Font License 1.1, Copyright (c) 2023 Vercel, in
+collaboration with basement.studio)
+  https://github.com/vercel/geist-font
+  Under frontend/assets/fonts/; the licence text is OFL.txt there.
+
+Signing
+  Published APKs are signed with the public Termux debug test key, so they can be
+  installed but are not a trusted release channel. Anyone can sign an APK with the same key.

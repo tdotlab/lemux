@@ -13,10 +13,8 @@ history.
 | **Hermit** (`com.hermit`), spare terminal-only build | 0.1.1, tag `hermit-0.1.1` | 0.1.0 ran on a real arm64 phone 2026-12-20: Hermes 0.23.6 canary answered a chat turn (provider Nous, model solar-mini-4-5:free, 5.5 s). 0.1.1 adds `hermes-extra` so Telegram installs without a compiler; verified in emulation only |
 | Hermes retarget path | | Works under `com.lmxlab` and `com.hermit` in emulation: install, a real agent turn with a terminal tool call |
 
-Where the work lives: `main` (created 2026-12-20 from the Lemux 0.3.0 line; the GitHub default branch is still the old Hermit branch `claude/project-thread-33fb39` until the owner switches it to `main` in repo settings; an agent session cannot do that). The
-older branches `claude/project-thread-p2fzgv` (the line `main` was cut from), `-87qits` (the docs) and
-`-33fb39` (Hermit 0.1.1) are all contained in it. A push to `main` that touches `apk/`, `prefix/`,
-`frontend/` or the workflow starts an APK build, so put `[skip ci]` in docs-only commits.
+Where the work lives: `main` is the GitHub default branch. A push to `main` that touches `apk/`,
+`prefix/`, `frontend/` or the workflow starts an APK build; docs-only changes do not trigger it.
 
 What 0.3.0 changed, in Taylor's words "no seams": Hermes comes inside the APK and installs itself on
 first launch (no download, no terminal); picking a provider runs the whole setup natively through
