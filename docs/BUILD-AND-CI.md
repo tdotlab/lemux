@@ -1,0 +1,79 @@
+# Build and CI
+
+Everything is built by GitHub Actions in `tdotlab/lemux`. There is no desktop build any more.
+This page is the how-to; why the pieces exist is in [ARCHITECTURE.md](ARCHITECTURE.md).
+
+## Publish an APK
+
+1. Edit the code. Run the smoke test and lint if you can ([TESTING.md](TESTING.md)).
+2. Bump `LAB_VERSION` in `apk/lemux.env` (Lemux) or `apk/apk.env` (Hermit). Published APKs are never replaced; the workflow refuses a tag that exists.
+3. Push. A push touching `apk/**`, `prefix/**`, `frontend/**` or the workflow builds Lemux and uploads the APK as workflow artifact `com.lmxlab-arm64` (`continue-on-error`, storage may be full).
+4. To publish, dispatch the workflow with input `env` (`apk/lemux.env` or `apk/apk.env`). It builds that env's APK and creates prerelease `<name>-<LAB_VERSION>` (e.g. `lemux-0.2.1`, `hermit-0.1.1`) with the APK and `SHA256SUMS`.
+
+Dispatch from a cloud session (the `gh release` and GraphQL paths are blocked there; REST works):
+
+```sh
+gh api -X POST repos/tdotlab/lemux/actions/workflows/apk.yml/dispatches \
+  -f ref=claude/project-thread-p2fzgv -f 'inputs[env]=apk/lemux.env'
+gh api repos/tdotlab/lemux/actions/runs --jq '.workflow_runs[0] | [.id,.status,.conclusion]'
+```
+
+Logs are only readable after a job ends. Creating a release directly from a cloud session is refused
+(403), so always go through the workflow.
+
+## What the workflow does (`.github/workflows/apk.yml`, ~25-35 min)
+
+1. **Inputs**: source the chosen env file; `RES_DIR`, `FRONT_DIR` default to Hermit's values.
+2. **Bootstrap**: download `bootstrap-aarch64.zip` from the prerelease `BOOTSTRAP_TAG` in the public repo
+   `tdotlab/codex-logged-in-armv7`, check `BOOTSTRAP_SHA256`, then
+   `apk/rename-bootstrap.py` (`com.cdxlab` -> `PKG`; handles gzip man pages, dpkg md5sums, the `am.apk`
+   dex checksum + SHA-1), `apk/fix-bootstrap.py` (drop `DROP_PACKAGES`, fill empty `TERMUX_PACKAGE_MANAGER`/`ARCH`),
+   `apk/add-prefix.py` (merge `prefix/`, swapping `com.lmxlab` for `PKG` inside the files).
+3. **Builder**: `ghcr.io/termux/package-builder` container, files copied in with `docker cp`.
+4. **APK**: `apk/build-app.sh` checks out termux-app at the pinned commit, copies `frontend/`
+   in when `FRONT` is set, runs `patch-termux.py` and `patch-manifest.py`, renames the package, builds
+   `:app:assembleDebug` arm64.
+5. Upload artifact (optional), prerelease (dispatch only).
+
+The inputs: `PKG`, `NAME`, `LAB_VERSION`, `RES_DIR` (launcher icon), `FRONT_DIR` (empty for Hermit),
+`BOOTSTRAP_TAG`, `BOOTSTRAP_SHA256`, `BOOTSTRAP_PKG`, `DROP_PACKAGES`. The package must be 10 characters,
+start with `com.`, and sort between `com.android.shell` and `com.termux` (termux-am's dex string table must
+stay ordered; `com.tnxlab` fails, `com.lmxlab`, `com.hermit`, `com.tenrex` pass).
+
+## Where the bootstrap comes from
+
+`tdotlab/codex-logged-in-armv7` (public) builds it: workflows `termux-bootstrap.yml` plus
+`bootstrap-stage.yml`, three chained 290-minute stages (a full Termux bootstrap compile is hours), state
+passed between stages as artifacts, result published as prerelease `ci-bootstrap-<sha>` with
+`bootstrap-aarch64.zip`. Pinned termux-packages commit `b86aa10b`. The current good one is
+`ci-bootstrap-f1cec3c`, built for package `com.cdxlab`, which is why the renamer exists: renaming takes
+about 15 s per architecture, a rebuild takes hours. Do not rebuild casually.
+
+## Local checks without CI
+
+Compile or run the smoke test in the same container the workflow uses (unprivileged; no `--privileged`):
+
+```sh
+dockerd >/tmp/dockerd.log 2>&1 &            # cloud boxes ship Docker with the daemon off
+docker pull mirror.gcr.io/library/<image>    # Docker Hub returns 429 from these boxes
+docker pull ghcr.io/termux/package-builder:latest
+```
+
+`GRADLE_TASKS=":app:assembleDebug :app:lintDebug"` with `build-app.sh`'s environment compiles and lints;
+`:app:testDebugUnitTest --tests '*LemuxSmokeTest*'` runs the smoke test. Behind the cloud proxy, Gradle needs the
+proxy CA in a Java truststore, and Maven Central may return 429: use an init script that points Gradle at
+`https://maven-central.storage-download.googleapis.com/maven2`. Recipes and the Robolectric jar workaround are
+in [TESTING.md](TESTING.md) and [FRONTEND.md](FRONTEND.md).
+
+## Emulating the phone
+
+`test/emu/emu.sh` builds an emulated arm64 `com.lmxlab` prefix in Docker (termux-docker aarch64 under
+qemu-user-static, binfmt flags `F`/`POF`, no `--privileged`), installs Hermes through the real hook, and runs
+a smoke test against `test/mockllm.py`. Use `hermes-agent --query`, not `hermes -z` (a 10 s websocket timeout
+trips under emulation), and expect the gateway watchdog to trip too. Details: [HERMES-ON-TERMUX.md](HERMES-ON-TERMUX.md).
+
+## Housekeeping
+
+- Actions artifact storage on the account is small. Every APK run adds ~150-570 MB. Delete stale artifacts before relying on `upload-artifact`; the prerelease does not need it.
+- Releases and tags are the durable record of what was built. Do not delete them.
+- Keep personal details out of this repo; it may go public.
