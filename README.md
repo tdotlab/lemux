@@ -9,8 +9,9 @@ and Termux.
 **Lemux 0.2.0** is the first build of the real app: native chat screens over Hermes's
 local API (127.0.0.1:8652), agents with editable SOUL, MEMORY and USER files, voice to
 text, photo and file attachments, a Files view, animated bots (with a Motion switch) and
-the terminal as a second tab. It compiles, passes lint and builds in CI; it has not been
-on a phone yet. How it is put together: [docs/FRONTEND.md](docs/FRONTEND.md).
+the terminal as a second tab. It compiles, passes lint and is published as prerelease
+[`lemux-0.2.0`](https://github.com/tdotlab/lemux/releases/tag/lemux-0.2.0) (arm64); it has
+not been on a phone yet. How it is put together: [docs/FRONTEND.md](docs/FRONTEND.md).
 
 Also here:
 
