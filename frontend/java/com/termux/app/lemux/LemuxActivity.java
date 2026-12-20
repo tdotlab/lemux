@@ -1,0 +1,387 @@
+package com.termux.app.lemux;
+
+import android.annotation.SuppressLint;
+import android.app.Dialog;
+import android.content.SharedPreferences;
+import android.content.pm.PackageManager;
+import android.os.Build;
+import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
+import android.view.Gravity;
+import android.view.View;
+import android.view.ViewGroup;
+import android.view.WindowManager;
+import android.view.inputmethod.InputMethodManager;
+import android.widget.EditText;
+import android.widget.FrameLayout;
+import android.widget.LinearLayout;
+import android.widget.TextView;
+import android.widget.Toast;
+
+import java.util.ArrayList;
+
+/**
+ * The native side of Lemux. TermuxActivity extends this (see patch-termux.py): Termux's terminal
+ * becomes a tab behind a stack of chat screens, and the hooks below let the chat drive it.
+ */
+public abstract class LemuxActivity extends androidx.appcompat.app.AppCompatActivity {
+
+    // ------------------------------------------------------------------ hooks TermuxActivity fills in
+
+    protected abstract void ensureBootstrap(Runnable done);
+    protected abstract void startBackgroundService();
+    protected abstract String terminalTitle();
+    protected abstract String terminalSubtitle();
+    protected abstract int terminalSessionCount();
+    protected abstract int terminalCurrentSession();
+    protected abstract String terminalSessionLabel(int i);
+    protected abstract String terminalSessionDetail(int i);
+    protected abstract void switchTerminalSession(int i);
+    protected abstract void closeTerminalSession(int i);
+    protected abstract void renameTerminalSession(int i, String name);
+    protected abstract void openTerminalSettings();
+    protected abstract boolean terminalExtraKeysShown();
+    protected abstract void setTerminalExtraKeysShown(boolean shown);
+    protected abstract void newTerminalSession();
+    protected abstract void runInTerminal(String command);
+    /** Focus (and so the keyboard) moves to the terminal when shown and leaves it when hidden. */
+    protected abstract void onTerminalTabShown(boolean shown);
+
+    // ------------------------------------------------------------------ state
+
+    final Handler mMain = new Handler(Looper.getMainLooper());
+    SharedPreferences mPrefs;
+    private View mTerminalArea;
+    private View mShell;
+    private LinearLayout mTermColumn;
+    private FrameLayout mScreens;
+    private TextView mTermTitle, mTermSub;
+    private final ArrayList<Screen> mStack = new ArrayList<>();
+    private boolean mOnTerminal;
+    private boolean mStarted;
+
+    @Override
+    protected void onCreate(Bundle savedInstanceState) {
+        super.onCreate(savedInstanceState);
+        mPrefs = getSharedPreferences("lemux", MODE_PRIVATE);
+        Ui.init(this);
+        if (Build.VERSION.SDK_INT >= 21) {
+            getWindow().setStatusBarColor(Ui.BG);
+            getWindow().setNavigationBarColor(Ui.BG);
+        }
+        getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
+    }
+
+    /** Called by the subclass once its layout is set: wraps the terminal area in the Lemux shell. */
+    protected final void installChat(View terminalArea) {
+        ViewGroup root = (ViewGroup) terminalArea.getParent();
+        int index = root.indexOfChild(terminalArea);
+        root.removeView(terminalArea);
+        mTerminalArea = terminalArea;
+        mShell = buildShell(terminalArea);
+        ViewGroup.LayoutParams lp = root instanceof LinearLayout
+            ? new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f)
+            : new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT);
+        root.addView(mShell, index, lp);
+        setRoot(new WelcomeScreen(this, WelcomeScreen.PREPARING));
+        showTab(false);
+        ensureBootstrap(this::afterBootstrap);
+    }
+
+    private View buildShell(View terminalArea) {
+        FrameLayout shell = new FrameLayout(this);
+        shell.setBackgroundColor(Ui.BG);
+
+        mTermColumn = Ui.column(this);
+        mTermColumn.setBackgroundColor(Ui.BG);
+        LinearLayout bar = Ui.row(this);
+        bar.setPadding(dp(8), dp(6), dp(8), dp(6));
+        bar.setMinimumHeight(dp(56));
+        bar.addView(Screen.iconButton(this, "back", false, v -> showTab(false)));
+        LinearLayout titles = Ui.column(this);
+        titles.setPadding(dp(4), 0, dp(4), 0);
+        mTermTitle = Ui.semi(this, 16, Ui.TEXT, "Terminal");
+        mTermTitle.setSingleLine(true);
+        mTermSub = Ui.text(this, 12, Ui.MUTED, "");
+        mTermSub.setSingleLine(true);
+        mTermSub.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        titles.addView(mTermTitle);
+        titles.addView(mTermSub);
+        titles.setOnClickListener(v -> openAppDrawer());
+        bar.addView(titles, Ui.weight());
+        bar.addView(Screen.iconButton(this, "list", false, v -> openAppDrawer()));
+        bar.addView(Screen.iconButton(this, "plus", false, v -> newTerminalSession()));
+        mTermColumn.addView(bar, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        mTermColumn.addView(terminalArea, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+        shell.addView(mTermColumn, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+
+        mScreens = new FrameLayout(this);
+        mScreens.setBackgroundColor(Ui.BG);
+        mScreens.setClickable(true);
+        shell.addView(mScreens, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        return shell;
+    }
+
+    private int dp(float v) { return Ui.dp(this, v); }
+
+    // ------------------------------------------------------------------ starting up
+
+    private void afterBootstrap() {
+        try { startBackgroundService(); } catch (Exception ignored) {}
+        mStarted = true;
+        route();
+    }
+
+    /** Where the app belongs now: installing Hermes, picking a provider, or home. */
+    void route() {
+        if (!Lemux.installed()) { setRoot(new WelcomeScreen(this, WelcomeScreen.INSTALL)); return; }
+        if (!Agents.configured(this)) { setRoot(new WelcomeScreen(this, WelcomeScreen.PROVIDER)); return; }
+        goHome();
+    }
+
+    void goHome() {
+        setRoot(new HomeScreen(this));
+        Gateway.get().ensure(this, false);
+    }
+
+    boolean started() { return mStarted; }
+
+    String versionName() {
+        try { return getPackageManager().getPackageInfo(getPackageName(), 0).versionName; }
+        catch (Exception e) { return "?"; }
+    }
+
+    // ------------------------------------------------------------------ lifecycle
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        if (mStarted && !mOnTerminal && Lemux.installed() && Gateway.get().state() != Gateway.State.STARTING
+            && Agents.configured(this)) Gateway.get().ensure(this, false);
+    }
+
+    @Override
+    protected void onPause() {
+        Composer c = composer();
+        if (c != null) c.mDictation.stopDictation(true);
+        super.onPause();
+    }
+
+    @Override
+    protected void onDestroy() {
+        Composer c = composer();
+        if (c != null) c.mDictation.stopDictation(false);
+        for (Screen s : new ArrayList<>(mStack)) s.onDestroy();
+        mStack.clear();
+        mMain.removeCallbacksAndMessages(null);
+        super.onDestroy();
+    }
+
+    @SuppressLint("MissingSuperCall") // back() ends in moveTaskToBack, not finish
+    @Override
+    public void onBackPressed() {
+        Composer c = composer();
+        if (c != null && c.mDictation.listening()) { c.mDictation.stopDictation(true); return; }
+        if (mOnTerminal) { showTab(false); return; }
+        back();
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+        if (requestCode != Dictation.REQ_MIC) return;
+        Composer c = composer();
+        if (grantResults.length > 0 && grantResults[0] == PackageManager.PERMISSION_GRANTED) {
+            if (c != null) c.mDictation.startDictation();
+        } else {
+            toast("Dictation needs the microphone permission");
+        }
+    }
+
+    @Override
+    protected void onActivityResult(int requestCode, int resultCode, android.content.Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+        Composer c = composer();
+        if (c != null) c.onActivityResult(requestCode, resultCode, data);
+    }
+
+    private Composer composer() {
+        Screen s = top();
+        return s == null ? null : s.composer();
+    }
+
+    // ------------------------------------------------------------------ screens
+
+    Screen top() { return mStack.isEmpty() ? null : mStack.get(mStack.size() - 1); }
+
+    void push(Screen s) {
+        hideKeyboard();
+        final Screen under = top();
+        if (under != null) under.onHide();
+        mStack.add(s);
+        View v = s.view();
+        if (v.getParent() != null) ((ViewGroup) v.getParent()).removeView(v);
+        if (v.getBackground() == null) v.setBackgroundColor(Ui.BG);
+        v.setVisibility(View.VISIBLE);
+        mScreens.addView(v, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        if (under != null && BotView.motion(this)) {
+            v.setAlpha(0f);
+            v.setTranslationX(dp(28));
+            v.animate().alpha(1f).translationX(0f).setDuration(190)
+                .withEndAction(() -> { if (top() != under && under.built()) under.view().setVisibility(View.GONE); })
+                .start();
+        } else if (under != null) {
+            under.view().setVisibility(View.GONE);
+        }
+        if (!mOnTerminal) s.onShow();
+    }
+
+    void pop() {
+        if (mStack.size() <= 1) return;
+        hideKeyboard();
+        Screen s = mStack.remove(mStack.size() - 1);
+        s.onHide();
+        s.onDestroy();
+        mScreens.removeView(s.view());
+        Screen t = top();
+        t.view().setVisibility(View.VISIBLE);
+        t.view().setAlpha(1f);
+        if (!mOnTerminal) t.onShow();
+    }
+
+    /** Pops down to the screen below {@code keep}'s first match, then pushes nothing. */
+    void popTo(Class<? extends Screen> kind) {
+        while (mStack.size() > 1 && !kind.isInstance(top())) pop();
+    }
+
+    void setRoot(Screen s) {
+        for (Screen old : new ArrayList<>(mStack)) { old.onHide(); old.onDestroy(); }
+        mStack.clear();
+        mScreens.removeAllViews();
+        push(s);
+    }
+
+    /** The back arrow in a top bar, and the system back once nothing else wants it. */
+    void back() {
+        Screen t = top();
+        if (t != null && t.onBack()) return;
+        if (mStack.size() > 1) pop();
+        else moveTaskToBack(true);
+    }
+
+    // ------------------------------------------------------------------ the terminal tab
+
+    boolean onTerminal() { return mOnTerminal; }
+
+    protected final void showChatTab() { if (mOnTerminal) showTab(false); }
+
+    void showTab(boolean terminal) {
+        if (mScreens == null) return;
+        boolean changed = terminal != mOnTerminal;
+        mOnTerminal = terminal;
+        if (terminal) {
+            Composer c = composer();
+            if (c != null) { c.mDictation.stopDictation(true); c.mInput.clearFocus(); }
+            mScreens.setVisibility(View.GONE);
+            ((ViewGroup) mTerminalArea).setDescendantFocusability(ViewGroup.FOCUS_AFTER_DESCENDANTS);
+            mTerminalArea.setVisibility(View.VISIBLE);
+            mTermColumn.setVisibility(View.VISIBLE);
+            refreshHeader();
+            Screen t = top();
+            if (changed && t != null) t.onHide();
+        } else {
+            // INVISIBLE, not GONE: the terminal keeps its size, so a session can start behind the
+            // chat. Blocking focus keeps Termux's own focus requests (and keyboard) off it.
+            ((ViewGroup) mTerminalArea).setDescendantFocusability(ViewGroup.FOCUS_BLOCK_DESCENDANTS);
+            mTerminalArea.setVisibility(View.INVISIBLE);
+            mScreens.setVisibility(View.VISIBLE);
+            Screen t = top();
+            if (changed && t != null) t.onShow();
+        }
+        onTerminalTabShown(terminal);
+        if (!terminal && changed) hideKeyboard();
+    }
+
+    /** Opens the terminal, optionally in a new session running {@code command}. */
+    void openTerminal(String command) {
+        if (command != null && !command.isEmpty()) runInTerminal(command);
+        showTab(true);
+    }
+
+    /** The subclass calls this when sessions or their titles change. */
+    protected final void refreshTerminalHeader() {
+        if (mOnTerminal) refreshHeader();
+    }
+
+    private void refreshHeader() {
+        if (mTermTitle == null) return;
+        mTermTitle.setText(terminalTitle());
+        mTermSub.setText(terminalSubtitle());
+    }
+
+    /** Termux's own drawer is never shown; anything that opens it lands here. */
+    protected final void openAppDrawer() {
+        LinearLayout body = Sheets.sheetBody(this, "Terminal", null);
+        final Dialog[] d = new Dialog[1];
+        int n = terminalSessionCount(), cur = terminalCurrentSession();
+        if (n > 0) {
+            Sheets.sheetSection(body, "Sessions");
+            for (int i = 0; i < n; i++) {
+                final int idx = i;
+                Sheets.sheetRow(body, terminalSessionLabel(i), terminalSessionDetail(i), i == cur, false, v -> {
+                    d[0].dismiss();
+                    switchTerminalSession(idx);
+                    refreshHeader();
+                });
+            }
+        }
+        Sheets.sheetSection(body, "Actions");
+        Sheets.sheetRow(body, "New session", null, false, false, v -> { d[0].dismiss(); newTerminalSession(); });
+        if (n > 0 && cur >= 0) {
+            final int c = cur;
+            Sheets.sheetRow(body, "Rename this session", null, false, false, v -> {
+                d[0].dismiss();
+                final EditText f = Sheets.field(this, "Name", false);
+                f.setText(terminalSessionLabel(c));
+                f.selectAll();
+                Sheets.panel(this, "Rename session", null, f, "Rename", () -> {
+                    renameTerminalSession(c, f.getText().toString().trim());
+                    refreshHeader();
+                }, null, null).show();
+            });
+            Sheets.sheetRow(body, "Close this session", null, false, true, v -> { d[0].dismiss(); closeTerminalSession(c); });
+        }
+        final boolean keys = terminalExtraKeysShown();
+        Sheets.sheetRow(body, "Extra keys", keys ? "Shown" : "Hidden", false, false, v -> {
+            d[0].dismiss();
+            setTerminalExtraKeysShown(!keys);
+        });
+        Sheets.sheetRow(body, "Terminal settings", null, false, false, v -> { d[0].dismiss(); openTerminalSettings(); });
+        Sheets.sheetRow(body, "Back to chats", null, false, false, v -> { d[0].dismiss(); showTab(false); });
+        d[0] = Sheets.sheet(body);
+        d[0].show();
+    }
+
+    // ------------------------------------------------------------------ small things
+
+    void toast(String s) {
+        if (s == null || s.isEmpty()) return;
+        Toast.makeText(this, s, Toast.LENGTH_SHORT).show();
+    }
+
+    void hideKeyboard() {
+        InputMethodManager imm = (InputMethodManager) getSystemService(INPUT_METHOD_SERVICE);
+        View v = getCurrentFocus();
+        if (v == null) v = mShell;
+        if (imm != null && v != null) imm.hideSoftInputFromWindow(v.getWindowToken(), 0);
+    }
+
+    /** Runs work off the main thread. */
+    void work(Runnable r) { new Thread(r, "lemux-work").start(); }
+
+    /** Runs on the main thread if the activity is still alive. */
+    void ui(Runnable r) {
+        mMain.post(() -> { if (!isFinishing() && !isDestroyed()) r.run(); });
+    }
+}

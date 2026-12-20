@@ -1,9 +1,10 @@
 #!/bin/bash
 # Runs inside ghcr.io/termux/package-builder as user "builder" (see .github/workflows/apk.yml).
-# Builds a debug APK of plain termux-app renamed to PKG/NAME, with BOOTSTRAP embedded and the
-# launcher icon from apk/res. arm64 only: Nous publishes Hermes for aarch64 Termux alone.
+# Builds a debug APK of termux-app renamed to PKG/NAME, with BOOTSTRAP embedded and the
+# launcher icon from RES. With FRONT set (Lemux) it also adds the native chat from frontend/.
+# arm64 only: Nous publishes Hermes for aarch64 Termux alone.
 #
-#   PKG=com.hermit NAME=Hermit LAB_VERSION=0.1.0 BOOTSTRAP=... RES=... bash build-app.sh
+#   PKG=com.lmxlab NAME=Lemux LAB_VERSION=0.2.0 BOOTSTRAP=... RES=... FRONT=... bash build-app.sh
 set -euo pipefail
 
 PKG=${PKG:-com.hermit}
@@ -43,6 +44,19 @@ sed -i -E "s/versionCode 118$/versionCode $code/; s/versionName \"0.118.0\"/vers
 grep -q "versionCode $code" app/build.gradle
 
 cp -r "$RES/." app/src/main/res/
+
+# Lemux: the native chat front end (frontend/), patched into TermuxActivity before the rename.
+# Hermit builds leave FRONT unset and stay plain Termux.
+if [ -n "${FRONT:-}" ]; then
+    cp -r "$FRONT/java/." app/src/main/java/
+    cp -r "$FRONT/res/." app/src/main/res/
+    mkdir -p app/src/main/assets
+    cp -r "$FRONT/assets/." app/src/main/assets/
+    python3 "$FRONT/patch-termux.py" .
+    python3 "$FRONT/patch-manifest.py" app/src/main/AndroidManifest.xml
+    grep -q 'android.permission.RECORD_AUDIO' app/src/main/AndroidManifest.xml
+    grep -q fileprovider app/src/main/AndroidManifest.xml
+fi
 
 # com.termux:termux-am-library and its com.termux.am classes are a third-party dependency;
 # renaming them would break the build.

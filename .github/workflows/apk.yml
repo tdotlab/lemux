@@ -1,14 +1,20 @@
-# Builds Hermit (com.hermit), the spare terminal-only Termux with Hermes one command away:
-# Tenrex's published arm64 bootstrap, renamed, with prefix/ added (the retarget hook, Nous's
-# Hermes apt source, get-hermes and its first-login prompt). Inputs are in apk/apk.env.
-# Push runs keep the APK as a workflow artifact; manual runs also publish a prerelease.
+# Builds Lemux (com.lmxlab, apk/lemux.env: native chat screens over Hermes) or Hermit
+# (com.hermit, apk/apk.env: the spare terminal-only Termux). Both start from Tenrex's published
+# arm64 bootstrap, renamed, with prefix/ added (the retarget hook, Nous's Hermes apt source,
+# get-hermes and its first-login prompt). Push runs build Lemux and keep the APK as a workflow
+# artifact when storage allows; manual runs build the chosen env file and publish a prerelease.
 name: APK
 on:
   workflow_dispatch:
+    inputs:
+      env:
+        description: Inputs file (apk/lemux.env for Lemux, apk/apk.env for Hermit)
+        default: apk/lemux.env
   push:
     paths:
       - apk/**
       - prefix/**
+      - frontend/**
       - .github/workflows/apk.yml
 
 jobs:
@@ -24,9 +30,14 @@ jobs:
       - uses: actions/checkout@v4
 
       - name: Inputs
+        env:
+          ENVFILE: ${{ inputs.env }}
         run: |
-          set -a; . apk/apk.env; set +a
-          for v in PKG NAME LAB_VERSION BOOTSTRAP_TAG BOOTSTRAP_SHA256 BOOTSTRAP_PKG DROP_PACKAGES; do
+          envfile=${ENVFILE:-apk/lemux.env}
+          case "$envfile" in apk/*.env) ;; *) echo "::error::env must be apk/*.env"; exit 1 ;; esac
+          RES_DIR=apk/res FRONT_DIR=
+          set -a; . "$envfile"; set +a
+          for v in PKG NAME LAB_VERSION BOOTSTRAP_TAG BOOTSTRAP_SHA256 BOOTSTRAP_PKG DROP_PACKAGES RES_DIR FRONT_DIR; do
             echo "$v=${!v}" | tee -a "$GITHUB_ENV"
           done
           echo "APK=${NAME,,}-$LAB_VERSION-arm64.apk" | tee -a "$GITHUB_ENV"
@@ -48,17 +59,22 @@ jobs:
       - name: Builder
         run: |
           docker pull -q ghcr.io/termux/package-builder:latest
-          docker run -d --init --name hermit-builder ghcr.io/termux/package-builder:latest sleep infinity >/dev/null
-          docker cp bootstrap-aarch64.zip hermit-builder:/home/builder/bootstrap-aarch64.zip
-          docker cp apk/res hermit-builder:/home/builder/lmx-res
-          docker cp apk/build-app.sh hermit-builder:/home/builder/build-app.sh
-          docker exec -u root hermit-builder chown -R builder:builder \
-            /home/builder/bootstrap-aarch64.zip /home/builder/lmx-res /home/builder/build-app.sh
+          docker run -d --init --name apk-builder ghcr.io/termux/package-builder:latest sleep infinity >/dev/null
+          docker cp bootstrap-aarch64.zip apk-builder:/home/builder/bootstrap-aarch64.zip
+          docker cp "$RES_DIR" apk-builder:/home/builder/lmx-res
+          docker cp apk/build-app.sh apk-builder:/home/builder/build-app.sh
+          files="/home/builder/bootstrap-aarch64.zip /home/builder/lmx-res /home/builder/build-app.sh"
+          if [ -n "$FRONT_DIR" ]; then
+            docker cp "$FRONT_DIR" apk-builder:/home/builder/lmx-front
+            files="$files /home/builder/lmx-front"
+          fi
+          docker exec -u root apk-builder chown -R builder:builder $files
 
       - name: APK
         run: |
-          docker exec -e PKG -e NAME -e LAB_VERSION hermit-builder bash /home/builder/build-app.sh
-          docker cp "hermit-builder:$(docker exec hermit-builder bash -c 'ls /home/builder/termux-app/app/build/outputs/apk/debug/*arm64-v8a.apk')" "$APK"
+          front=; [ -n "$FRONT_DIR" ] && front=/home/builder/lmx-front
+          docker exec -e PKG -e NAME -e LAB_VERSION -e FRONT="$front" apk-builder bash /home/builder/build-app.sh
+          docker cp "apk-builder:$(docker exec apk-builder bash -c 'ls /home/builder/termux-app/app/build/outputs/apk/debug/*arm64-v8a.apk')" "$APK"
           sha256sum "$APK" | tee SHA256SUMS
           ls -l "$APK"
 
@@ -66,7 +82,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         continue-on-error: true
         with:
-          name: hermit-arm64
+          name: ${{ env.PKG }}-arm64
           path: |
             ${{ env.APK }}
             SHA256SUMS

@@ -36,3 +36,15 @@ isn't in it, so apt refuses every install until it's fixed, and its second stage
 package manager and arch, so no postinst runs on first launch. `apk/fix-bootstrap.py` drops
 `dpkg-perl` and `dpkg-scanpackages` (nothing needs them) and fills both values in. The real
 fix belongs in the bootstrap recipe in `codex-logged-in-armv7`.
+
+**Hermes's API server as the transport (2026-12-20, Taylor).** The app talks to Hermes over
+its own HTTP API on 127.0.0.1 with a random key in `~/.hermes/.env`, not by driving the CLI.
+Lemux uses port 8652 and Hermit 8642, each with its own prefix and `HERMES_HOME`, so they
+never collide.
+
+**One activity, terminal as a tab (2026-12-20).** The chat is patched into TermuxActivity
+rather than added as a second activity, so there is one launcher entry, one task and one
+bootstrap run, and the terminal is always a tap away.
+
+**Only the default Hermes profile ships (2026-12-20, Taylor).** Other agents are created in
+the app as Hermes profiles. The "make another agent" card on a one-agent home has an X.

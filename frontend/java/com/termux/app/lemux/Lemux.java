@@ -1,0 +1,229 @@
+package com.termux.app.lemux;
+
+import android.content.Context;
+
+import com.termux.shared.termux.TermuxConstants;
+import com.termux.shared.termux.shell.command.environment.TermuxShellEnvironment;
+
+import java.io.BufferedReader;
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.FileOutputStream;
+import java.io.InputStream;
+import java.io.InputStreamReader;
+import java.io.OutputStream;
+import java.nio.charset.StandardCharsets;
+import java.security.SecureRandom;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
+/** Paths, the shell environment, Hermes's .env and the commands the app runs for itself. */
+final class Lemux {
+
+    /** Lemux's own API port. Hermit (and a stock Hermes) keep the default 8642. */
+    static final int PORT = 8652;
+    static final String HOST = "127.0.0.1";
+
+    static String prefix() { return TermuxConstants.TERMUX_PREFIX_DIR_PATH; }
+    static String home() { return TermuxConstants.TERMUX_HOME_DIR_PATH; }
+    static String hermesBin() { return prefix() + "/bin/hermes"; }
+    static boolean installed() { return new File(hermesBin()).canExecute(); }
+
+    /** The default profile's home, or a named profile's. */
+    static File hermesHome(String profile) {
+        File base = new File(home(), ".hermes");
+        return profile == null || profile.equals("default") ? base : new File(base, "profiles/" + profile);
+    }
+
+    static File envFile() { return new File(hermesHome(null), ".env"); }
+
+    /** Termux's own shell environment, plus the termux-exec preload a login shell would set. */
+    static HashMap<String, String> environment(Context ctx) {
+        HashMap<String, String> env = new TermuxShellEnvironment().getEnvironment(ctx, false);
+        String preload = prefix() + "/lib/libtermux-exec-ld-preload.so";
+        if (!new File(preload).isFile()) preload = prefix() + "/lib/libtermux-exec.so";
+        if (new File(preload).isFile()) env.put("LD_PRELOAD", preload);
+        String bash = prefix() + "/bin/bash";
+        env.put("SHELL", new File(bash).canExecute() ? bash : prefix() + "/bin/sh");
+        if (!env.containsKey("LANG")) env.put("LANG", "en_US.UTF-8");
+        env.put("TERM", "dumb");
+        env.put("NO_COLOR", "1");
+        env.put("LEMUX", "1");
+        return env;
+    }
+
+    interface Lines { void line(String s); }
+
+    /** Runs a shell script with no terminal (so no login prompts), streaming its merged output.
+     *  Returns the exit code, or -1 if it could not start or ran past the timeout. */
+    static int run(Context ctx, String script, Lines out, long timeoutMs) {
+        String bash = prefix() + "/bin/bash";
+        if (!new File(bash).canExecute()) bash = prefix() + "/bin/sh";
+        ProcessBuilder pb = new ProcessBuilder(bash, "-c", script);
+        pb.directory(new File(home()));
+        pb.redirectErrorStream(true);
+        pb.environment().clear();
+        pb.environment().putAll(environment(ctx));
+        final Process p;
+        try {
+            p = pb.start();
+            p.getOutputStream().close();
+        } catch (Exception e) {
+            if (out != null) out.line("Could not start: " + e.getMessage());
+            return -1;
+        }
+        Thread reader = new Thread(() -> {
+            try (BufferedReader r = new BufferedReader(new InputStreamReader(p.getInputStream(), StandardCharsets.UTF_8))) {
+                String s;
+                while ((s = r.readLine()) != null) if (out != null) out.line(strip(s));
+            } catch (Exception ignored) {}
+        }, "lemux-run-out");
+        reader.start();
+        try {
+            // Process.waitFor(timeout) is API 26; poll instead.
+            long deadline = System.currentTimeMillis() + timeoutMs;
+            while (true) {
+                try { p.exitValue(); break; } catch (IllegalThreadStateException running) {}
+                if (System.currentTimeMillis() >= deadline) { p.destroy(); return -1; }
+                Thread.sleep(50);
+            }
+            reader.join(2000);
+            return p.exitValue();
+        } catch (InterruptedException e) {
+            p.destroy();
+            Thread.currentThread().interrupt();
+            return -1;
+        }
+    }
+
+    /** Output collected into a string, for short commands. */
+    static String capture(Context ctx, String script, long timeoutMs) {
+        final StringBuilder sb = new StringBuilder();
+        int code = run(ctx, script, s -> { synchronized (sb) { sb.append(s).append('\n'); } }, timeoutMs);
+        synchronized (sb) { return code == 0 ? sb.toString().trim() : null; }
+    }
+
+    /** Drops ANSI colour and cursor codes and carriage-return progress redraws. */
+    static String strip(String s) {
+        s = s.replaceAll("\u001B\\[[0-9;?]*[ -/]*[@-~]", "").replaceAll("\u001B\\][^\u0007]*\u0007", "");
+        int cr = s.lastIndexOf('\r');
+        return cr >= 0 ? s.substring(cr + 1) : s;
+    }
+
+    /** Single-quotes a value for the shell. */
+    static String q(String s) { return "'" + s.replace("'", "'\\''") + "'"; }
+
+    // ------------------------------------------------------------------ files
+
+    static String readText(File f) {
+        try (InputStream in = new FileInputStream(f)) {
+            java.io.ByteArrayOutputStream b = new java.io.ByteArrayOutputStream();
+            byte[] buf = new byte[16384];
+            int n;
+            while ((n = in.read(buf)) > 0 && b.size() < (4 << 20)) b.write(buf, 0, n);
+            return b.toString("UTF-8");
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    /** Writes through a temporary file and a rename, so a crash never leaves half a file. */
+    static boolean writeText(File f, String text) {
+        File dir = f.getParentFile();
+        if (dir != null && !dir.isDirectory() && !dir.mkdirs()) return false;
+        File tmp = new File(dir, "." + f.getName() + ".lemux-tmp");
+        try (OutputStream out = new FileOutputStream(tmp)) {
+            out.write(text.getBytes(StandardCharsets.UTF_8));
+        } catch (Exception e) {
+            //noinspection ResultOfMethodCallIgnored
+            tmp.delete();
+            return false;
+        }
+        return tmp.renameTo(f);
+    }
+
+    // ------------------------------------------------------------------ .env
+
+    /** KEY=value pairs from an env file; quotes are taken off. */
+    static Map<String, String> readEnv(File f) {
+        Map<String, String> m = new LinkedHashMap<>();
+        String text = readText(f);
+        if (text == null) return m;
+        for (String line : text.split("\n")) {
+            String t = line.trim();
+            if (t.isEmpty() || t.startsWith("#")) continue;
+            if (t.startsWith("export ")) t = t.substring(7).trim();
+            int eq = t.indexOf('=');
+            if (eq <= 0) continue;
+            String v = t.substring(eq + 1).trim();
+            if (v.length() >= 2 && (v.startsWith("\"") && v.endsWith("\"") || v.startsWith("'") && v.endsWith("'")))
+                v = v.substring(1, v.length() - 1);
+            m.put(t.substring(0, eq).trim(), v);
+        }
+        return m;
+    }
+
+    /** Sets keys in an env file in place, keeping every other line (comments included). A null
+     *  value removes the key. Returns true if the file changed. */
+    static synchronized boolean setEnv(File f, Map<String, String> values) {
+        String text = readText(f);
+        List<String> lines = new ArrayList<>();
+        if (text != null && !text.isEmpty()) for (String l : text.split("\n", -1)) lines.add(l);
+        while (!lines.isEmpty() && lines.get(lines.size() - 1).isEmpty()) lines.remove(lines.size() - 1);
+        Map<String, String> left = new LinkedHashMap<>(values);
+        boolean changed = false;
+        for (int i = 0; i < lines.size(); i++) {
+            String t = lines.get(i).trim();
+            if (t.startsWith("export ")) t = t.substring(7).trim();
+            int eq = t.indexOf('=');
+            if (t.startsWith("#") || eq <= 0) continue;
+            String k = t.substring(0, eq).trim();
+            if (!left.containsKey(k)) continue;
+            String v = left.remove(k);
+            String want = v == null ? null : k + "=" + v;
+            if (want == null) { lines.remove(i--); changed = true; }
+            else if (!lines.get(i).equals(want)) { lines.set(i, want); changed = true; }
+        }
+        for (Map.Entry<String, String> e : left.entrySet()) {
+            if (e.getValue() == null) continue;
+            lines.add(e.getKey() + "=" + e.getValue());
+            changed = true;
+        }
+        if (!changed) return false;
+        StringBuilder sb = new StringBuilder();
+        for (String l : lines) sb.append(l).append('\n');
+        if (!writeText(f, sb.toString())) return false;
+        try { android.system.Os.chmod(f.getAbsolutePath(), 0600); } catch (Exception ignored) {}
+        return true;
+    }
+
+    /** The API server settings Lemux needs: on, loopback only, its own port and a long key. True
+     *  if anything had to change (a running gateway then needs a restart to see it). */
+    static boolean ensureApiConfig() {
+        Map<String, String> env = readEnv(envFile());
+        Map<String, String> want = new LinkedHashMap<>();
+        want.put("API_SERVER_ENABLED", "true");
+        want.put("API_SERVER_HOST", HOST);
+        want.put("API_SERVER_PORT", String.valueOf(PORT));
+        want.put("GATEWAY_MULTIPLEX_PROFILES", "true");
+        String key = env.get("API_SERVER_KEY");
+        want.put("API_SERVER_KEY", key != null && key.length() >= 32 ? key : newKey());
+        Map<String, String> diff = new LinkedHashMap<>();
+        for (Map.Entry<String, String> e : want.entrySet())
+            if (!e.getValue().equals(env.get(e.getKey()))) diff.put(e.getKey(), e.getValue());
+        return !diff.isEmpty() && setEnv(envFile(), diff);
+    }
+
+    static String apiKey() { return readEnv(envFile()).get("API_SERVER_KEY"); }
+
+    private static String newKey() {
+        byte[] b = new byte[24];
+        new SecureRandom().nextBytes(b);
+        StringBuilder sb = new StringBuilder("lmx");
+        for (byte x : b) sb.append(String.format("%02x", x));
+        return sb.toString();
+    }
+}

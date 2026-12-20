@@ -6,7 +6,13 @@ and Termux.
 
 ## Status
 
-No Lemux APK yet. What exists:
+**Lemux 0.2.0** is the first build of the real app: native chat screens over Hermes's
+local API (127.0.0.1:8652), agents with editable SOUL, MEMORY and USER files, voice to
+text, photo and file attachments, a Files view, animated bots (with a Motion switch) and
+the terminal as a second tab. It compiles, passes lint and builds in CI; it has not been
+on a phone yet. How it is put together: [docs/FRONTEND.md](docs/FRONTEND.md).
+
+Also here:
 
 **Hermit** (`com.hermit`, app name Hermit) is a spare, terminal-only build: Termux with
 Hermes one command away. It has a different package and name from Lemux on purpose, so it
@@ -22,7 +28,7 @@ Its gateway could not add Telegram (Hermes compiles every native dependency on A
 retargeted on the fly, and completes a real agent turn with a terminal tool call (emulated).
 Details and caveats in [docs/HERMES-ON-TERMUX.md](docs/HERMES-ON-TERMUX.md).
 
-Next: tool calls on the phone (terminal, Node, ffmpeg), then Lemux proper (`com.lmxlab`, its own UI).
+Next: Lemux 0.2.0 on a real phone, then tool calls there (terminal, Node, ffmpeg).
 
 ## Layout
 
@@ -33,8 +39,9 @@ Next: tool calls on the phone (terminal, Node, ffmpeg), then Lemux proper (`com.
 | `prefix/etc/apt/sources.list.d/hermes-agent.list`, `prefix/etc/apt/keyrings/hermes-agent.asc` | Nous's canary repo and its signing key |
 | `prefix/bin/get-hermes`, `prefix/etc/profile.d/99-get-hermes.sh` | First-run Hermes install and the login prompt that offers it |
 | `prefix/bin/hermes-extra` | Adds a gateway extra (telegram, slack, ...) to Hermes's venv without compiling; see HERMES-ON-TERMUX |
-| `apk/` | Hermit APK assembly: bootstrap rename and fixes, `prefix/` merge, Termux app build; inputs in `apk/apk.env` |
-| `.github/workflows/apk.yml` | CI: push builds the APK as an artifact, a manual run also publishes a prerelease |
+| `frontend/` | Lemux's native screens (Java) and the patchers that fold them into TermuxActivity; see docs/FRONTEND.md |
+| `apk/` | APK assembly: bootstrap rename and fixes, `prefix/` merge, Termux app build. Inputs: `apk/lemux.env` (Lemux, icon in `apk/res-lemux`), `apk/apk.env` (Hermit, icon in `apk/res`) |
+| `.github/workflows/apk.yml` | CI: push builds Lemux as an artifact (when storage allows); a manual run builds the chosen env file and publishes a prerelease |
 | `test/emu/emu.sh` | Emulated arm64 `com.lmxlab` prefix in Docker, Hermes install, smoke test |
 | `test/mockllm.py` | OpenAI-compatible stub model for the smoke test |
 
