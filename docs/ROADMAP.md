@@ -1,12 +1,12 @@
 # Roadmap
 
-Taylor's goal for Lemux, in his words: **no seams**. Hermes preinstalled, all setup native,
+The goal for Lemux, in the maintainer's words: **no seams**. Hermes preinstalled, all setup native,
 nothing that sends the user to a terminal for routine things. Hermes itself may be patched or
 rewritten to get there. Order below is the intended order, not a promise.
 
 ## Now: prove it on a phone
 
-Lemux 0.3.0 on the S25 Ultra: first-run flow, a chat turn, a tool call, an approval card, a file
+Lemux 0.3.0 on an arm64 phone: first-run flow, a chat turn, a tool call, an approval card, a file
 attachment, voice to text. Collect crash reports (`files/lemux-crash.txt`, shown on next launch).
 Details in [STATUS.md](STATUS.md).
 
@@ -20,7 +20,7 @@ choice as native UI through `hermes serve`. What still sends the user to the ter
 - **Skills and cron jobs.** "Browse" and "List" open `skills list` / `cron list` in the terminal (lines ~289, ~348). The backend has skills and cron routes too; make them native lists with toggles.
 - **Updates.** Hermes updates through `apt` and the retarget hook (`get-hermes`'s path); the bundled deb only covers first install. Surface "update available" and run it from Settings. Check what an upgrade does to the hermes-extra packages.
 - **APK size.** The bundled deb adds ~205 MB and the APK copy stays on the phone after install. If that hurts, split it out (Play-style asset pack or a second "Hermes payload" APK) rather than going back to a download.
-- **Phone-power permissions** (Off / Ask / Allow for camera, location, files, notifications and similar): proposed, not reviewed by Taylor. Needs a design pass before any code.
+- **Phone-power permissions** (Off / Ask / Allow for camera, location, files, notifications and similar): proposed, not reviewed by the maintainer. Needs a design pass before any code.
 - **Welcome and Fresh boards** from the mockups: provider pick, a one-agent home with a dismissible "make another agent" card (the dismiss X exists).
 
 ## Later: own the stack
@@ -30,11 +30,11 @@ choice as native UI through `hermes serve`. What still sends the user to the ter
 - Fix the bootstrap recipe (`codex-logged-in-armv7`) so the APK-side workaround in `fix-bootstrap.py` goes away; then rebuild for `com.lmxlab` natively instead of renaming.
 - Release signing and a real release channel (everything is debug-signed prereleases today).
 - A bot name and mascot decision ("mites", "lares" were offered; open).
-- Public repo: scrub personal details, add a LICENSE (GPLv3 follows Termux), decide on a README for strangers.
+- Public repo: LICENSE (GPLv3, as Termux) and NOTICE are in; a README written for strangers is still to do.
 
 ## Explicitly dropped
 
-From the earlier "Muse" app narration, Taylor's verdicts still hold: no mail client, browser optional, no
+From the earlier "Muse" app narration, the maintainer's verdicts still hold: no mail client, browser optional, no
 Feed/Ideas/Spaces. Tapping an agent must not open a random chat. Seeing all agents must not need
 settings. The pass 2 look (moss palette, Figtree, tab bar, agents rail) is rejected; do not revive it.
 

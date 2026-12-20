@@ -61,5 +61,5 @@ Containers do not survive the session; rebuild from this page.
 
 ## On a phone
 
-Ask Taylor before installing anything. arm64 builds go on the S25 Ultra. If Lemux crashes, the
+Ask the maintainer before installing anything. arm64 builds go on a 64-bit phone. If Lemux crashes, the
 next launch shows the report (`files/lemux-crash.txt`) with Copy and Share buttons.

@@ -154,7 +154,7 @@ public class LemuxSmokeTest {
         for (ServerSocket s : mServers) s.close();
     }
 
-    /** Taylor's state after `hermes model` with a ChatGPT sign-in: auth.json and a model block. */
+    /** A typical state after `hermes model` with a ChatGPT sign-in: auth.json and a model block. */
     private void signedIn() throws Exception {
         File h = new File(mHome, ".hermes");
         write(new File(h, "auth.json"), "{\"providers\":{\"openai-codex\":{}}}");

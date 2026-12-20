@@ -1,8 +1,6 @@
 # Status
 
 State as of 2026-12-20. Rewrite this file in place when it changes; Git keeps the history.
-The brain note `projects/Lemux.md` (tdotlab/brain) carries the long-form log and the design
-history.
 
 ## What exists
 
@@ -18,7 +16,7 @@ older branches `claude/project-thread-p2fzgv` (the line `main` was cut from), `-
 `-33fb39` (Hermit 0.1.1) are all contained in it. A push to `main` that touches `apk/`, `prefix/`,
 `frontend/` or the workflow starts an APK build, so put `[skip ci]` in docs-only commits.
 
-What 0.3.0 changed, in Taylor's words "no seams": Hermes comes inside the APK and installs itself on
+What 0.3.0 changed, in the maintainer's words "no seams": Hermes comes inside the APK and installs itself on
 first launch (no download, no terminal); picking a provider runs the whole setup natively through
 `hermes serve` (ChatGPT/Codex, Nous, Copilot and other sign-ins as device-code or browser flows, API keys
 validated and saved, model list with Hermes's recommended default, the full provider catalog under
@@ -47,12 +45,12 @@ See [GOTCHAS.md](GOTCHAS.md). The ones that matter most right now:
 
 1. Upstream's Termux lane is "currently broken"/frozen at the 2026-12-04 canary (`0.23.6~canary.20261204T064749Z`). If Nous stops publishing or changes the package name, the fallback is building Hermes from `scripts/termux/` ourselves (not started).
 2. The bootstrap has two unfixed recipe faults, worked around in the APK build (`apk/fix-bootstrap.py`); the real fix needs a multi-hour bootstrap rebuild in the public recipe repo.
-3. Actions artifact storage on the `tdotlab` account was full on 2026-12-20; `upload-artifact` is `continue-on-error` and the prerelease path does not use it.
+3. Actions artifact storage on the GitHub account was full on 2026-12-20; `upload-artifact` is `continue-on-error` and the prerelease path does not use it.
 4. Creating releases from a cloud session is refused (HTTP 403). Publish by dispatching the workflow (REST `actions/workflows/apk.yml/dispatches`), which creates the prerelease itself.
 
 ## Next actions, in order
 
-1. Put Lemux 0.3.0 on the S25 Ultra (main phone, arm64). Ask Taylor first; never the 32-bit A10e.
+1. Put Lemux 0.3.0 on an arm64 phone. Ask the maintainer first; never a 32-bit phone.
 2. Walk the first run: Welcome (bundled install, should need no network), provider pick and its sign-in, Home,
    one chat turn, then a tool call. Time `hermes serve` startup; if it is slow, start it earlier.
 3. Fix whatever the phone shows. Run `LemuxSmokeTest` before every APK.

@@ -31,7 +31,7 @@ Things that cost time once. Check here before debugging build or Hermes trouble.
 - `build-app.sh` only runs its post-build checks (bootstrap and Hermes embedded) when `GRADLE_TASKS` is exactly `:app:assembleDebug`.
 - `patch-termux.py` asserts every anchor. When upstream termux-app moves, the build fails by design; update the anchors rather than loosening the asserts. The termux-app commit is pinned.
 - Robolectric 4.10 (termux-app's pin) cannot run on the container's JDK 21; `build-app.sh` bumps it to 4.14.1. Robolectric downloads its android-all jars from Maven Central at test time regardless of Gradle repos; see [TESTING.md](TESTING.md) for the proxy workaround.
-- Actions artifact storage is full on the `tdotlab` account (2026-12-20); `upload-artifact` fails account-wide. The workflow marks it `continue-on-error`.
+- Actions artifact storage was full on the GitHub account (2026-12-20); `upload-artifact` fails account-wide. The workflow marks it `continue-on-error`.
 - `gh release download` uses GraphQL and fails in cloud sessions; fetch `releases/tags/<tag>` then `releases/assets/<id>` with `Accept: application/octet-stream` over REST. Creating releases from a cloud session is 403.
 - Docker Hub returns 429; pull via `mirror.gcr.io/...`. Cloud boxes ship Docker but not a running daemon.
 - Sandbox `tar` wrappers turn symlinks that point outside the tree into files; use `docker cp`, not `docker cp | tar`.
@@ -48,6 +48,6 @@ Things that cost time once. Check here before debugging build or Hermes trouble.
 
 ## People and process
 
-- Ask before installing anything on a phone. arm64 builds go on the S25 Ultra (main phone), never the 32-bit A10e.
+- Ask before installing anything on a phone. arm64 builds go on a 64-bit phone, never a 32-bit one.
 - No `--privileged` containers without asking.
 - The mockup source (`kit.py`/`build.py`) was never kept; edit the boards in the design artifact directly.

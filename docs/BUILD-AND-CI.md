@@ -82,4 +82,4 @@ trips under emulation), and expect the gateway watchdog to trip too. Details: [H
 
 - Actions artifact storage on the account is small. Every APK run adds ~150-570 MB. Delete stale artifacts before relying on `upload-artifact`; the prerelease does not need it.
 - Releases and tags are the durable record of what was built. Do not delete them.
-- Keep personal details out of this repo; it may go public.
+- Keep personal details out of this repo; it is public.

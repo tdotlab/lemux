@@ -14,7 +14,7 @@ in-process: chat goes to Hermes's built-in HTTP API server on `127.0.0.1:8652`, 
 `127.0.0.1:8653`. Hermes comes from Nous's official aarch64 Termux `.deb`, rewritten from
 `com.termux` to `com.lmxlab` in CI and carried inside the APK as an asset; first launch
 `dpkg -i`s it with no network. Everything is built in GitHub Actions;
-no machine of Taylor's is involved.
+no personal machine is involved.
 
 ```
  Android app  com.lmxlab  (termux-app 0.118.0 fork, same-length rename)
