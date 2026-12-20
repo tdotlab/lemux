@@ -216,7 +216,7 @@ final class CreateScreen extends Screen {
                 }
                 // The running gateway only serves the profiles it saw at start.
                 Gateway.get().ensure(a, true);
-                a.setRoot(new HomeScreen(a));
+                a.goHome();
                 a.push(new AgentScreen(a, ag.id));
             });
         });

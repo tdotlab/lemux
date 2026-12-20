@@ -4,14 +4,15 @@ The goal for Lemux, in the maintainer's words: **no seams**. Hermes preinstalled
 nothing that sends the user to a terminal for routine things. Hermes itself may be patched or
 rewritten to get there. Order below is the intended order, not a promise.
 
-## Done in 0.3.0 – 0.4.0
+## Done in 0.3.0 – 0.5.0
 
 - **0.3.0**: Hermes inside the APK (asset + `dpkg -i`), and every provider, sign-in, key and model choice as native UI through `hermes serve`.
-- **0.4.0**: Fixed the `Composer` spacer height bug; cohesive chat with `ChatDrawer`, primary vs. side chats, branch/fork, start-fresh rotation, mid-turn steering, slash commands, and Agent Cards on `HomeScreen`; native `FilesScreen` (`Browse` explorer + secret guard), `ChannelsScreen`, `SkillsScreen` (with Skills Hub and macOS/iOS section collapsed), `RoutinesScreen` (builder + recent run outputs); removed stock Termux `SettingsActivity` seam; native terminal text size & keep-screen-on; native `Check for updates` (apt); telemetry pre-settlement (`offer_version: 2`); faster startup/gateway handoff.
+- **0.4.0**: Fixed the `Composer` spacer height bug; cohesive chat with `ChatDrawer`, primary vs. side chats, branch/fork, start-fresh rotation, mid-turn steering, slash commands; native `FilesScreen` (`Browse` explorer + secret guard), `ChannelsScreen`, `SkillsScreen` (with Skills Hub and macOS/iOS section collapsed), `RoutinesScreen`; removed stock Termux `SettingsActivity` seam; native terminal text size & keep-screen-on; native `Check for updates` (apt); telemetry pre-settlement (`offer_version: 2`); faster startup/gateway handoff.
+- **0.5.0**: Fixed secondary-agent `API_SERVER_KEY` provisioning & per-profile Bearer auth (401 bug), terminal session multiplication + eager first-launch `Terminal 1` + `.hushlogin`, camera `FileProvider` `/data/data` path mismatch, and post-permission dictation timer; added grouped deduplicated per-chat model picker pill in the composer; made the main chat Home (configurable at top header or Settings) with side chats isolated in `ChatDrawer`; added expandable `System` file-tree dropdowns + dedicated `Artifacts` tab; surfaced `Cron` inline in the agent profile; completed a full seamlessness pass (opaque push transitions, friendlier copy).
 
-## Now: prove 0.4.0 on a phone
+## Now: prove 0.5.0 on a phone
 
-Walk Lemux 0.4.0 on an arm64 phone: chat rendering, drawer & side chats, mid-turn steering, slash commands, tool calls & expandable output, approval cards, attachments, voice to text, `Browse`, `Channels` (Telegram end to end), `Skills` toggles/Hub, `Routines`, and in-app updates. Collect crash reports (`files/lemux-crash.txt`). Details in [STATUS.md](STATUS.md).
+Walk Lemux 0.5.0 on an arm64 phone: secondary agent creation/chat, terminal reattach, grouped per-chat model picker, camera capture, Home main chat + sidebar navigation, System file dropdowns, `Artifacts`, inline `Cron` in profile, `Channels`, and `Skills`. Collect crash reports (`files/lemux-crash.txt`). Details in [STATUS.md](STATUS.md).
 
 ## Next: polish and smaller seams
 

@@ -61,9 +61,10 @@ final class ChatScreen extends Screen implements Runs.Listener, Composer.Host, G
         Item(int type) { this.type = type; }
     }
 
-    private final String mAgentId;
+    private String mAgentId;
     private Agents.Agent mAgent;
     private String mSession;
+    private String mChatProvider, mChatModel;
     private boolean mMain, mExists, mLoaded, mLoading, mReload, mVisible;
     private String mDraft, mTitle = "New chat", mError;
 
@@ -72,13 +73,14 @@ final class ChatScreen extends Screen implements Runs.Listener, Composer.Host, G
     private boolean mLiveExpanded;
     private String mListening;
 
-    private BotView mBot;
+    private BotView mBot, mEmptyBot;
     private TextView mTitleView, mSubView, mBanner;
     private View mDrawerDot;
     private RecyclerView mRecycler;
     private LinearLayoutManager mLayout;
     private Adapter mAdapter;
-    private View mEmpty, mSpinner;
+    private View mEmpty;
+    private BotView.Spinner mSpinner;
     private TextView mEmptyTitle, mEmptyHint;
     private View mStarters;
     private Composer mComposer;
@@ -150,13 +152,18 @@ final class ChatScreen extends Screen implements Runs.Listener, Composer.Host, G
         mTitleView = Ui.semi(a, 16, Ui.TEXT, "");
         mTitleView.setSingleLine(true);
         mTitleView.setEllipsize(TextUtils.TruncateAt.END);
-        titles.addView(mTitleView);
+        LinearLayout titleRow = Ui.row(a);
+        titleRow.addView(mTitleView, new LinearLayout.LayoutParams(WRAP, WRAP));
+        ImageView hChev = icon(a, "down", Ui.FAINT, 13);
+        titleRow.addView(hChev);
+        Ui.margins(hChev, dp(4), dp(1), 0, 0);
+        titles.addView(titleRow);
         mSubView = Ui.text(a, 12.5f, Ui.MUTED, "");
         mSubView.setSingleLine(true);
         mSubView.setEllipsize(TextUtils.TruncateAt.END);
         titles.addView(mSubView);
         center.addView(titles, Ui.weight());
-        center.setOnClickListener(v -> a.push(new AgentScreen(a, mAgentId)));
+        center.setOnClickListener(v -> agentHeaderSheet());
         bar.addView(center, Ui.weight());
 
         View newSide = iconButton(a, "plus", false, v -> switchTo(null));
@@ -190,9 +197,9 @@ final class ChatScreen extends Screen implements Runs.Listener, Composer.Host, G
         LinearLayout empty = Ui.column(a);
         empty.setGravity(Gravity.CENTER);
         empty.setPadding(dp(32), 0, dp(32), dp(40));
-        BotView big = new BotView(a);
-        big.set(mAgent.shape, mAgent.color);
-        empty.addView(big, new LinearLayout.LayoutParams(dp(88), dp(88)));
+        mEmptyBot = new BotView(a);
+        mEmptyBot.set(mAgent.shape, mAgent.color);
+        empty.addView(mEmptyBot, new LinearLayout.LayoutParams(dp(88), dp(88)));
         mEmptyTitle = Ui.semi(a, 21, Ui.TEXT, "");
         mEmptyTitle.setGravity(Gravity.CENTER);
         empty.addView(mEmptyTitle);
@@ -210,7 +217,7 @@ final class ChatScreen extends Screen implements Runs.Listener, Composer.Host, G
         chips.setPadding(dp(4), dp(2), dp(4), dp(2));
         String[][] starters = {
             {"What can you do here?", "What are the most useful things you can do for me on this phone? Keep it short."},
-            {"Morning brief at 8am", "Create a daily routine at 8 AM to give me a short morning briefing."},
+            {"Morning brief at 8am", "Create a daily cron job at 8 AM to give me a short morning briefing."},
             {"Check workspace files", "List the files in my home folder and summarize what's set up."},
         };
         for (final String[] st : starters) {
@@ -230,9 +237,8 @@ final class ChatScreen extends Screen implements Runs.Listener, Composer.Host, G
         mEmpty = empty;
         body.addView(empty, new FrameLayout.LayoutParams(MATCH, MATCH));
 
-        BotView.Spinner spin = new BotView.Spinner(a, mAgent.color);
-        mSpinner = spin;
-        body.addView(spin, new FrameLayout.LayoutParams(dp(28), dp(28), Gravity.CENTER));
+        mSpinner = new BotView.Spinner(a, mAgent.color);
+        body.addView(mSpinner, new FrameLayout.LayoutParams(dp(28), dp(28), Gravity.CENTER));
 
         col.addView(body, new LinearLayout.LayoutParams(MATCH, 0, 1f));
 
@@ -276,16 +282,17 @@ final class ChatScreen extends Screen implements Runs.Listener, Composer.Host, G
         if (!built()) return;
         mAgent = Agents.get(a, mAgentId);
         mBot.set(mAgent.shape, mAgent.color);
+        if (mEmptyBot != null) mEmptyBot.set(mAgent.shape, mAgent.color);
         mTitleView.setText(mMain ? mAgent.name : mTitle);
-        String model = Agents.model(mAgentId);
+        boolean isHome = mAgentId.equals(Agents.homeAgent(a));
         if (working()) {
             mSubView.setText("Working…");
             mSubView.setTextColor(mAgent.color);
         } else if (mMain) {
-            mSubView.setText(model == null || model.isEmpty() ? "Tap for profile" : model);
+            mSubView.setText(isHome ? "Home" : "Main chat");
             mSubView.setTextColor(Ui.MUTED);
         } else {
-            mSubView.setText(mAgent.name + " · side chat" + (model == null || model.isEmpty() ? "" : " · " + model));
+            mSubView.setText(mAgent.name + " · side chat");
             mSubView.setTextColor(Ui.MUTED);
         }
         mEmptyTitle.setText(mMain ? mAgent.name : "Side chat with " + mAgent.name);
@@ -305,6 +312,45 @@ final class ChatScreen extends Screen implements Runs.Listener, Composer.Host, G
         }
     }
 
+    private void agentHeaderSheet() {
+        a.hideKeyboard();
+        final String homeId = Agents.homeAgent(a);
+        LinearLayout body = Sheets.sheetBody(a, mAgent.name,
+            mAgentId.equals(homeId) ? "Home agent" : "Tap an agent to switch");
+        final Dialog[] d = new Dialog[1];
+        Sheets.sheetRow(body, "Open " + mAgent.name + "'s profile",
+            "Soul, memory, skills, cron & channels", false, false, v -> {
+                d[0].dismiss();
+                a.push(new AgentScreen(a, mAgentId));
+            });
+        if (!mAgentId.equals(homeId)) {
+            Sheets.sheetRow(body, "Make " + mAgent.name + " my Home agent",
+                "Opens here when Lemux launches", false, false, v -> {
+                    d[0].dismiss();
+                    Agents.setHomeAgent(a, mAgentId);
+                    a.toast(mAgent.name + " is now your Home agent");
+                    header();
+                });
+        }
+        List<Agents.Agent> all = Agents.list(a);
+        Sheets.sheetSection(body, "AGENTS");
+        for (final Agents.Agent ag : all) {
+            boolean selected = ag.id.equals(mAgentId);
+            String hint = ag.id.equals(homeId) ? "Home" : Agents.model(ag.id);
+            Sheets.sheetRow(body, ag.name, hint, selected, false, v -> {
+                d[0].dismiss();
+                if (!selected) switchAgent(ag.id, Agents.mainChat(a, ag.id));
+                else if (!mMain) switchTo(Agents.mainChat(a, ag.id));
+            });
+        }
+        Sheets.sheetRow(body, "+ New agent", "Give it its own soul, memory and tools", false, false, v -> {
+            d[0].dismiss();
+            a.push(new CreateScreen(a));
+        });
+        d[0] = Sheets.sheet(body);
+        d[0].show();
+    }
+
     // ------------------------------------------------------------------ drawer
 
     private void tabs() { header(); }
@@ -317,19 +363,19 @@ final class ChatScreen extends Screen implements Runs.Listener, Composer.Host, G
     @Override
     public void openPrimary(String agentId) {
         if (mAgentId.equals(agentId)) switchTo(Agents.mainChat(a, agentId));
-        else a.push(new ChatScreen(a, agentId, Agents.mainChat(a, agentId), null));
+        else switchAgent(agentId, Agents.mainChat(a, agentId));
     }
 
     @Override
     public void openSide(String agentId, String sessionId) {
         if (mAgentId.equals(agentId)) switchTo(sessionId);
-        else a.push(new ChatScreen(a, agentId, sessionId, null));
+        else switchAgent(agentId, sessionId);
     }
 
     @Override
     public void newSide(String agentId) {
         if (mAgentId.equals(agentId)) switchTo(null);
-        else a.push(new ChatScreen(a, agentId, null, null));
+        else switchAgent(agentId, null);
     }
 
     @Override
@@ -378,17 +424,46 @@ final class ChatScreen extends Screen implements Runs.Listener, Composer.Host, G
             }, null, null).show();
     }
 
+    /** Switches to another agent (and session) in place without growing the back stack. */
+    void switchAgent(String agentId, String session) {
+        String target = agentId == null ? Agents.DEFAULT : agentId;
+        if (target.equals(mAgentId)) { switchTo(session); return; }
+        unlistenRun();
+        if (key() != null && key().equals(Runs.sOpen)) Runs.sOpen = null;
+        if (mComposer != null && mComposer.mDictation != null && mComposer.mDictation.listening()) {
+            mComposer.mDictation.stopDictation(false);
+        }
+        mAgentId = target;
+        mAgent = Agents.get(a, mAgentId);
+        mRecent = new ArrayList<>();
+        mChatProvider = null;
+        mChatModel = null;
+        setSession(session);
+        mLive.clear();
+        mLiveExpanded = false;
+        if (built()) {
+            header();
+            tabs();
+            mComposer.update();
+            mAdapter.notifyDataSetChanged();
+            if (mVisible) opened();
+        }
+    }
+
     /** Opens another chat of the same agent in place. */
     private void switchTo(String session) {
         if (session == null ? mSession == null : session.equals(mSession)) return;
         unlistenRun();
         if (key() != null && key().equals(Runs.sOpen)) Runs.sOpen = null;
         if (mComposer.mDictation != null && mComposer.mDictation.listening()) mComposer.mDictation.stopDictation(false);
+        mChatProvider = null;
+        mChatModel = null;
         setSession(session);
         mLive.clear();
         mLiveExpanded = false;
         header();
         tabs();
+        mComposer.update();
         mAdapter.notifyDataSetChanged();
         if (mVisible) opened();
     }
@@ -456,6 +531,20 @@ final class ChatScreen extends Screen implements Runs.Listener, Composer.Host, G
     }
 
     @Override
+    boolean onBack() {
+        if (!mMain) {
+            switchTo(Agents.mainChat(a, mAgentId));
+            return true;
+        }
+        String homeId = Agents.homeAgent(a);
+        if (!mAgentId.equals(homeId)) {
+            switchAgent(homeId, Agents.mainChat(a, homeId));
+            return true;
+        }
+        return false;
+    }
+
+    @Override
     void onDestroy() {
         if (mVisible) onHide();
     }
@@ -485,17 +574,17 @@ final class ChatScreen extends Screen implements Runs.Listener, Composer.Host, G
                 if (!mLoaded || mError != null) load();
                 break;
             case STARTING:
-                mBanner.setText(detail.isEmpty() ? "Starting Hermes…" : detail + "…");
+                mBanner.setText(detail.isEmpty() ? "Starting " + mAgent.name + "…" : detail + "…");
                 mBanner.setTextColor(Ui.MUTED);
                 mBanner.setVisibility(View.VISIBLE);
                 break;
             case FAILED:
-                mBanner.setText("Hermes isn't running. " + (detail.isEmpty() ? "" : detail + " ") + "Tap to try again.");
+                mBanner.setText(mAgent.name + " isn't running. " + (detail.isEmpty() ? "" : detail + " ") + "Tap to try again.");
                 mBanner.setTextColor(Ui.RED);
                 mBanner.setVisibility(View.VISIBLE);
                 break;
             default:
-                mBanner.setText("Hermes is stopped. Tap to start it.");
+                mBanner.setText("Paused. Tap to reconnect.");
                 mBanner.setTextColor(Ui.MUTED);
                 mBanner.setVisibility(View.VISIBLE);
                 mBanner.setOnClickListener(v -> Gateway.get().ensure(a, false));
@@ -523,13 +612,24 @@ final class ChatScreen extends Screen implements Runs.Listener, Composer.Host, G
         if (!Gateway.get().ready()) { empties(); return; }
         mLoading = true;
         final String session = mSession;
+        final String agentId = mAgentId;
         empties();
         a.work(() -> {
             List<Item> items = null;
             String err = null;
+            String lockedModel = null, lockedProvider = null;
             boolean exists = true;
             try {
-                items = map(Hermes.messages(mAgentId, session, HISTORY));
+                items = map(Hermes.messages(agentId, session, HISTORY));
+                try {
+                    JSONObject meta = Hermes.session(agentId, session);
+                    if (meta != null) {
+                        String lm = Json.str(meta, "model");
+                        String lp = Json.str(meta, "provider");
+                        if (!lm.isEmpty()) lockedModel = lm;
+                        if (!lp.isEmpty()) lockedProvider = lp;
+                    }
+                } catch (Exception ignored) {}
             } catch (Hermes.Error e) {
                 if (e.status == 404) { items = new ArrayList<>(); exists = false; }
                 else err = e.getMessage();
@@ -537,20 +637,23 @@ final class ChatScreen extends Screen implements Runs.Listener, Composer.Host, G
                 err = e.getMessage();
             }
             final List<Item> got = items;
-            final String error = err;
+            final String error = err, lm = lockedModel, lp = lockedProvider;
             final boolean found = exists;
             a.ui(() -> {
                 mLoading = false;
-                if (!session.equals(mSession)) { load(); return; }
+                if (!session.equals(mSession) || !agentId.equals(mAgentId)) { load(); return; }
                 if (got != null) {
                     boolean bottom = atBottom();
                     mHistory = got;
                     mExists = found;
                     mLoaded = true;
                     mError = null;
+                    if (lm != null) mChatModel = lm;
+                    if (lp != null) mChatProvider = lp;
                     Runs.Run r = Runs.get(mAgentId, session);
                     if (r != null && r.done) Runs.forget(mAgentId, session);
                     rebuildLive(true);
+                    if (mComposer != null) mComposer.update();
                     if (bottom || mHistory.size() == got.size()) scrollToEnd();
                 } else {
                     mError = error == null ? "Couldn't load this chat" : error;
@@ -770,7 +873,7 @@ final class ChatScreen extends Screen implements Runs.Listener, Composer.Host, G
 
     @Override public void slash(String cmd) {
         switch (cmd) {
-            case "/model": ModelSetup.show(a, mAgent, this::header); break;
+            case "/model": pickModel(); break;
             case "/side": switchTo(null); break;
             case "/fork": branchCurrent(); break;
             case "/new":
@@ -778,14 +881,53 @@ final class ChatScreen extends Screen implements Runs.Listener, Composer.Host, G
                 else switchTo(null);
                 break;
             case "/files": a.push(new FilesScreen(a, mAgentId)); break;
+            case "/artifacts": a.push(FilesScreen.artifacts(a, mAgentId)); break;
             case "/soul": a.push(FileEditScreen.of(a, mAgentId, FileEditScreen.SOUL)); break;
             case "/memory": a.push(FileEditScreen.of(a, mAgentId, FileEditScreen.MEMORY)); break;
+            case "/cron":
             case "/routines": a.push(new RoutinesScreen(a, mAgentId)); break;
             case "/skills": a.push(new SkillsScreen(a, mAgentId)); break;
             case "/channels": a.push(new ChannelsScreen(a, mAgentId)); break;
             case "/terminal": a.openTerminal(null); break;
             default: break;
         }
+    }
+
+    private String activeProvider() {
+        return mChatProvider != null && !mChatProvider.isEmpty() ? mChatProvider : Agents.provider(mAgentId);
+    }
+
+    private String activeModel() {
+        return mChatModel != null && !mChatModel.isEmpty() ? mChatModel : Agents.model(mAgentId);
+    }
+
+    @Override public String modelLabel() {
+        return ModelSetup.shortModelName(activeModel());
+    }
+
+    @Override public void pickModel() {
+        a.hideKeyboard();
+        final String session = mSession;
+        final String agentId = mAgentId;
+        final boolean exists = mExists;
+        ModelSetup.pickModel(a, mAgent, activeProvider(), activeModel(), true, (provider, model) -> {
+            mChatProvider = provider;
+            mChatModel = model;
+            if (mComposer != null) mComposer.update();
+            header();
+            String shortName = ModelSetup.shortModelName(model);
+            if (exists && session != null) {
+                a.work(() -> {
+                    String err = null;
+                    try { Hermes.lockSessionModel(agentId, session, provider, model); }
+                    catch (Exception e) { err = e.getMessage(); }
+                    final String error = err;
+                    a.ui(() -> a.toast(error == null ? "Switched to " + shortName : "Couldn't switch model: " + error));
+                });
+            } else {
+                a.toast("Using " + shortName + " for this chat");
+            }
+        });
     }
 
     @Override public void changed() {}
@@ -868,6 +1010,9 @@ final class ChatScreen extends Screen implements Runs.Listener, Composer.Host, G
         try {
             Hermes.createSession(mAgentId, session, title);
             mExists = true;
+            if (mChatModel != null && !mChatModel.isEmpty() && mChatProvider != null && !mChatProvider.isEmpty()) {
+                try { Hermes.lockSessionModel(mAgentId, session, mChatProvider, mChatModel); } catch (Exception ignored) {}
+            }
             return null;
         } catch (Exception first) {
             if (!mMain) return first.getMessage();
@@ -877,6 +1022,9 @@ final class ChatScreen extends Screen implements Runs.Listener, Composer.Host, G
                 final String id = base + "-" + i;
                 try {
                     Hermes.createSession(mAgentId, id, title);
+                    if (mChatModel != null && !mChatModel.isEmpty() && mChatProvider != null && !mChatProvider.isEmpty()) {
+                        try { Hermes.lockSessionModel(mAgentId, id, mChatProvider, mChatModel); } catch (Exception ignored) {}
+                    }
                 } catch (Exception again) {
                     continue;
                 }
@@ -962,11 +1110,11 @@ final class ChatScreen extends Screen implements Runs.Listener, Composer.Host, G
                 startFreshPrimary();
             });
         }
-        Sheets.sheetRow(body, "Switch model", Agents.model(mAgentId), false, false, v -> {
+        Sheets.sheetRow(body, "Switch model", activeModel(), false, false, v -> {
             d[0].dismiss();
-            ModelSetup.show(a, mAgent, this::header);
+            pickModel();
         });
-        Sheets.sheetRow(body, mAgent.name + "'s profile", "Soul, memory, skills, routines and channels", false, false, v -> {
+        Sheets.sheetRow(body, mAgent.name + "'s profile", "Soul, memory, skills, cron and channels", false, false, v -> {
             d[0].dismiss();
             a.push(new AgentScreen(a, mAgentId));
         });
@@ -974,7 +1122,11 @@ final class ChatScreen extends Screen implements Runs.Listener, Composer.Host, G
             d[0].dismiss();
             a.push(new FilesScreen(a, mAgentId));
         });
-        Sheets.sheetRow(body, "Open terminal", "Run " + mAgent.cli() + " there", false, false, v -> {
+        Sheets.sheetRow(body, "Artifacts", "Docs, media, code and cron outputs", false, false, v -> {
+            d[0].dismiss();
+            a.push(FilesScreen.artifacts(a, mAgentId));
+        });
+        Sheets.sheetRow(body, "Open terminal", "Integrated shell", false, false, v -> {
             d[0].dismiss();
             a.openTerminal(null);
         });

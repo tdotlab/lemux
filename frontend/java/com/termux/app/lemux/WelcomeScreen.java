@@ -71,7 +71,7 @@ final class WelcomeScreen extends Screen {
         switch (mState) {
             case PREPARING:
                 mTitle.setText("Setting up");
-                mText.setText("Unpacking the Linux environment Hermes runs in. This happens once.");
+                mText.setText("Preparing your device environment. This happens once.");
                 BotView.Spinner sp = new BotView.Spinner(a, Ui.MUTED);
                 LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(28), dp(28));
                 lp.gravity = Gravity.CENTER_HORIZONTAL;

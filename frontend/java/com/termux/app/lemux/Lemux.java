@@ -38,7 +38,9 @@ final class Lemux {
         return profile == null || profile.equals("default") ? base : new File(base, "profiles/" + profile);
     }
 
-    static File envFile() { return new File(hermesHome(null), ".env"); }
+    static File envFile() { return envFile(null); }
+
+    static File envFile(String profile) { return new File(hermesHome(profile), ".env"); }
 
     /** Termux's own shell environment, plus the termux-exec preload a login shell would set. */
     static HashMap<String, String> environment(Context ctx) {
@@ -143,15 +145,18 @@ final class Lemux {
         if (code == 0) {
             ensureApiConfig();
             settleTelemetry(Agents.config(Agents.DEFAULT), false, true);
+            ensureHushLogin();
         }
         return code;
     }
 
     /** Idempotent repair for fresh and upgraded installs: ensures API config, marks Hermes
-     *  installed for login scripts, and settles the CLI's first-run telemetry prompt. */
+     *  installed for login scripts, suppresses Termux's MOTD, and settles the CLI's first-run
+     *  telemetry prompt. */
     static void healInstalled(Context ctx) {
         if (!installed()) return;
         ensureApiConfig();
+        ensureHushLogin();
         File marker = new File(prefix() + "/var/lib/lmxlab/get-hermes.done");
         if (!marker.exists()) {
             File p = marker.getParentFile();
@@ -169,6 +174,12 @@ final class Lemux {
                 settleTelemetry(new File(d, "config.yaml"), false, true);
             }
         }
+    }
+
+    /** Suppresses Termux's stock "Welcome to Termux!" MOTD when the user opens the terminal. */
+    private static void ensureHushLogin() {
+        File hush = new File(home(), ".hushlogin");
+        if (!hush.exists()) writeText(hush, "");
     }
 
     /** True when telemetry.shared_metrics.enabled is explicitly true in config.yaml. */
@@ -369,8 +380,22 @@ final class Lemux {
         return true;
     }
 
-    /** The API server settings Lemux needs: on, loopback only, its own port and a long key. True
-     *  if anything had to change (a running gateway then needs a restart to see it). */
+    /** Ensures a named profile's .env carries its own API_SERVER_KEY so the multiplexed gateway
+     *  authorizes /p/<profile>/ requests. Returns true if the file had to change. */
+    static boolean ensureProfileApiKey(String profile) {
+        if (profile == null || Agents.DEFAULT.equals(profile)) return ensureApiConfig();
+        File f = envFile(profile);
+        Map<String, String> env = readEnv(f);
+        String key = env.get("API_SERVER_KEY");
+        if (key != null && key.length() >= 32) return false;
+        Map<String, String> diff = new LinkedHashMap<>();
+        diff.put("API_SERVER_KEY", newKey());
+        return setEnv(f, diff);
+    }
+
+    /** The API server settings Lemux needs: on, loopback only, its own port, multiplexing on,
+     *  a long key for default, and a distinct key for every named profile. True if anything
+     *  had to change (a running gateway then needs a restart to see it). */
     static boolean ensureApiConfig() {
         Map<String, String> env = readEnv(envFile());
         Map<String, String> want = new LinkedHashMap<>();
@@ -383,10 +408,20 @@ final class Lemux {
         Map<String, String> diff = new LinkedHashMap<>();
         for (Map.Entry<String, String> e : want.entrySet())
             if (!e.getValue().equals(env.get(e.getKey()))) diff.put(e.getKey(), e.getValue());
-        return !diff.isEmpty() && setEnv(envFile(), diff);
+        boolean changed = !diff.isEmpty() && setEnv(envFile(), diff);
+        File[] profiles = new File(hermesHome(null), "profiles").listFiles();
+        if (profiles != null) {
+            for (File d : profiles) {
+                if (!d.isDirectory() || d.getName().startsWith(".")) continue;
+                if (ensureProfileApiKey(d.getName())) changed = true;
+            }
+        }
+        return changed;
     }
 
-    static String apiKey() { return readEnv(envFile()).get("API_SERVER_KEY"); }
+    static String apiKey() { return apiKey(null); }
+
+    static String apiKey(String profile) { return readEnv(envFile(profile)).get("API_SERVER_KEY"); }
 
     private static String newKey() {
         byte[] b = new byte[24];

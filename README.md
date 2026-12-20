@@ -6,14 +6,13 @@ and Termux.
 
 ## Status
 
-**Lemux 0.4.0** is the cohesive app: Hermes ships inside the APK and installs itself offline on
-first launch; provider/OAuth/model setup, messaging channels (Telegram, Discord, Slack, ...),
-skills (with Skills Hub), scheduled routines (with run history), and a full system file explorer
-are all native screens — no routine flow sends you to the terminal. Chat pairs an ongoing primary
-conversation per agent with a slide-in `ChatDrawer`, side chats, branching, mid-turn steering,
-slash commands, expandable tool output, voice to text, photo/file attachments, and animated bots.
-Termux's stock Settings screen is replaced with native controls in Lemux Settings.
-Full state and next steps: [docs/STATUS.md](docs/STATUS.md). How it is put together: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+**Lemux 0.5.0** is the cohesive app: Hermes ships inside the APK and installs itself offline on
+first launch; the main chat is Home (default: Hermes), side chats sit in a slide-in `ChatDrawer`,
+a compact composer model pill opens a grouped per-chat model picker, cron jobs live inline in the
+agent profile, and `Files` combines expandable `System` folder dropdowns, a `Browse` explorer, and
+an `Artifacts` library. Provider/OAuth setup, messaging channels (Telegram, Discord, Slack, ...),
+skills (with Skills Hub), and cron are all native screens — no routine flow sends you to the
+terminal. Full state and next steps: [docs/STATUS.md](docs/STATUS.md). How it is put together: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
 Also here:
 

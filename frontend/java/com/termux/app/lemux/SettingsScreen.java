@@ -70,16 +70,20 @@ final class SettingsScreen extends Screen implements Gateway.Listener {
             default: state = "Not started"; break;
         }
         LinearLayout hermes = group();
+        final Agents.Agent homeAgent = Agents.get(a, Agents.homeAgent(a));
+        addToGroup(hermes, infoRow("Home agent", homeAgent.name, v -> pickHomeAgent()));
         addToGroup(hermes, infoRow("Gateway", state, null));
         addToGroup(hermes, infoRow("Restart Hermes", null, v -> { Gateway.get().ensure(a, true); a.toast("Restarting Hermes"); }));
         addToGroup(hermes, infoRow("Gateway log", null, v -> log()));
         final Agents.Agent hermesAgent = Agents.get(a, Agents.DEFAULT);
         String model = Agents.model(Agents.DEFAULT);
-        addToGroup(hermes, infoRow("Hermes's model", model == null ? "Not set" : model,
-            v -> ModelSetup.show(a, hermesAgent, this::refresh)));
-        addToGroup(hermes, infoRow("Every provider Hermes knows", null, v -> ModelSetup.everything(a, hermesAgent, this::refresh)));
+        String provider = Agents.provider(Agents.DEFAULT);
+        addToGroup(hermes, infoRow("Default model", model == null ? "Not set" : model,
+            v -> ModelSetup.pickModel(a, hermesAgent, provider, model, false,
+                (p, m) -> ModelSetup.applyAgentDefault(a, hermesAgent, p, m, this::refresh))));
+        addToGroup(hermes, infoRow("Providers & sign-ins", null, v -> ModelSetup.everything(a, hermesAgent, this::refresh)));
         if (Lemux.installed()) {
-            addToGroup(hermes, infoRow("Check for updates", "Upgrade Hermes via apt", v -> updateHermes()));
+            addToGroup(hermes, infoRow("Check for updates", "Update Hermes engine", v -> updateHermes()));
         }
         addToGroup(hermes, switchRow("Share anonymous usage stats", "Coarse counts sent to Nous daily. Never chats or files.",
             Lemux.telemetryEnabled(Agents.config(Agents.DEFAULT)), on -> {
@@ -173,6 +177,23 @@ final class SettingsScreen extends Screen implements Gateway.Listener {
         b.setContentDescription(desc);
         b.setOnClickListener(l);
         return b;
+    }
+
+    private void pickHomeAgent() {
+        final String current = Agents.homeAgent(a);
+        LinearLayout body = Sheets.sheetBody(a, "Home agent", "Which agent opens when you launch Lemux.");
+        final android.app.Dialog[] d = new android.app.Dialog[1];
+        for (final Agents.Agent ag : Agents.list(a)) {
+            boolean selected = ag.id.equals(current);
+            Sheets.sheetRow(body, ag.name, ag.isDefault() ? "Default profile" : Agents.model(ag.id), selected, false, v -> {
+                d[0].dismiss();
+                Agents.setHomeAgent(a, ag.id);
+                a.toast(ag.name + " is now your Home agent");
+                refresh();
+            });
+        }
+        d[0] = Sheets.sheet(body);
+        d[0].show();
     }
 
     private void updateHermes() {

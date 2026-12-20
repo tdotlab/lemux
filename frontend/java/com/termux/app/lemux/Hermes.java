@@ -41,7 +41,7 @@ final class Hermes {
         c.setConnectTimeout(3000);
         c.setReadTimeout(readTimeoutMs);
         c.setUseCaches(false);
-        String key = Lemux.apiKey();
+        String key = Lemux.apiKey(profile);
         if (key != null) c.setRequestProperty("Authorization", "Bearer " + key);
         c.setRequestProperty("Accept", "application/json");
         return c;
@@ -115,6 +115,12 @@ final class Hermes {
         } catch (Exception e) {
             return false;
         }
+    }
+
+    // ------------------------------------------------------------------ models
+
+    static JSONObject modelOptions(String profile) throws Exception {
+        return get(profile, "/api/model/options?include_unconfigured=false");
     }
 
     // ------------------------------------------------------------------ skills

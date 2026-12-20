@@ -22,6 +22,7 @@ final class Gateway {
     private volatile State mState = State.STOPPED;
     private volatile String mDetail = "";
     private boolean mBusy;
+    private boolean mRestartPending;
 
     State state() { return mState; }
     String detail() { return mDetail; }
@@ -50,11 +51,15 @@ final class Gateway {
     /** Makes sure the gateway answers with our key. restart forces a fresh start (after a new
      *  provider key, or when the user asks). Safe to call often. */
     synchronized void ensure(final Context ctx, final boolean restart) {
-        if (mBusy) return;
+        if (mBusy) {
+            if (restart) mRestartPending = true;
+            return;
+        }
         mBusy = true;
         final Context app = ctx.getApplicationContext();
         set(State.STARTING, restart ? "Restarting Hermes" : "Starting Hermes");
         new Thread(() -> {
+            boolean rerun = false;
             try {
                 run(app, restart);
             } catch (Throwable e) {
@@ -62,8 +67,15 @@ final class Gateway {
                 log(String.valueOf(e));
                 set(State.FAILED, "Lemux hit a bug starting Hermes: " + e);
             } finally {
-                synchronized (Gateway.this) { mBusy = false; }
+                synchronized (Gateway.this) {
+                    mBusy = false;
+                    if (mRestartPending) {
+                        mRestartPending = false;
+                        rerun = true;
+                    }
+                }
             }
+            if (rerun) ensure(app, true);
         }, "lemux-gateway").start();
     }
 

@@ -269,6 +269,18 @@ final class Agents {
 
     static void setConfigured(Context c) { prefs(c).edit().putBoolean("configured", true).apply(); }
 
+    // ------------------------------------------------------------------ home agent
+
+    static String homeAgent(Context c) {
+        String id = prefs(c).getString("homeAgent", DEFAULT);
+        if (id == null || id.isEmpty() || DEFAULT.equals(id)) return DEFAULT;
+        return home(id).isDirectory() ? id : DEFAULT;
+    }
+
+    static void setHomeAgent(Context c, String id) {
+        prefs(c).edit().putString("homeAgent", id == null || id.isEmpty() ? DEFAULT : id).apply();
+    }
+
     // ------------------------------------------------------------------ main chat
 
     static String mainChat(Context c, String id) {
@@ -301,6 +313,7 @@ final class Agents {
         String user = Lemux.readText(user(DEFAULT));
         Lemux.writeText(user(agent.id), user == null ? "" : user);
         Lemux.settleTelemetry(config(agent.id), Lemux.telemetryEnabled(config(DEFAULT)), false);
+        Lemux.ensureProfileApiKey(agent.id);
         save(c, agent);
         return null;
     }
@@ -311,6 +324,7 @@ final class Agents {
         int code = Lemux.run(c, "hermes profile delete " + Lemux.q(id) + " -y",
             s -> { synchronized (log) { log.append(s).append('\n'); } }, 60_000);
         if (code != 0 && home(id).exists()) return last(log.toString().trim(), 4);
+        if (id.equals(homeAgent(c))) setHomeAgent(c, DEFAULT);
         forget(c, id);
         return null;
     }

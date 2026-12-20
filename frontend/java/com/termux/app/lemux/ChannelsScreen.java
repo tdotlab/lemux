@@ -158,7 +158,7 @@ final class ChannelsScreen extends Screen {
         }
 
         TextView note = Ui.text(a, 13, Ui.FAINT,
-            "Tokens stay in this agent's .env on the phone. Lemux installs Telegram, Discord or Slack support automatically without compiling.");
+            "Tokens stay private on this phone. Lemux sets up Telegram, Discord and Slack support automatically.");
         note.setLineSpacing(0, 1.25f);
         note.setPadding(dp(20), dp(16), dp(20), 0);
         mBody.addView(note);

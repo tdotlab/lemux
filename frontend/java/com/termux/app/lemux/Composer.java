@@ -49,17 +49,22 @@ final class Composer {
         String hint();
         /** Where "Agent files" looks: the agent's working folder. */
         File agentFolder();
+        /** Current chat model label shown in the compact composer pill. */
+        String modelLabel();
+        /** Opens the grouped per-chat model picker sheet. */
+        void pickModel();
     }
 
     private static final String[][] SLASH_COMMANDS = {
-        {"/model", "Switch model or provider"},
+        {"/model", "Switch model"},
         {"/side", "Start a focused side chat"},
         {"/fork", "Branch this chat into a side chat"},
         {"/new", "Start fresh, keep soul and memory"},
         {"/files", "Browse system and workspace files"},
+        {"/artifacts", "View saved docs, media and outputs"},
         {"/soul", "Edit soul and personality"},
         {"/memory", "View or edit memory"},
-        {"/routines", "Scheduled routines and runs"},
+        {"/cron", "Scheduled cron jobs and runs"},
         {"/skills", "Skills and Skills Hub"},
         {"/channels", "Telegram, Discord, Slack and more"},
         {"/terminal", "Open integrated terminal"},
@@ -71,6 +76,8 @@ final class Composer {
     EditText mInput;
     private SendView mSend;
     private View mMic;
+    private LinearLayout mModelPill;
+    private TextView mModelText;
     private LinearLayout mTray;
     private MaxHeightScroll mSlashScroll;
     private LinearLayout mSlashList;
@@ -106,6 +113,10 @@ final class Composer {
         mSend.setContentDescription(w && !typed ? "Stop" : canSteer ? "Steer" : "Send");
         mSend.setAlpha(w || typed ? 1f : 0.35f);
         mInput.setHint(canSteer ? "Steer this turn…" : mHost.hint());
+        if (mModelText != null) {
+            String label = mHost.modelLabel();
+            mModelText.setText(label == null || label.isEmpty() ? "Model" : label);
+        }
     }
 
     /** The tray of attach sources, then the input in a rounded box with its tools under it. */
@@ -175,6 +186,24 @@ final class Composer {
             else { mTray.setVisibility(View.VISIBLE); mActivity.hideKeyboard(); }
         });
         tools.addView(attach, new LinearLayout.LayoutParams(dp(34), dp(34)));
+
+        mModelPill = Ui.row(mActivity);
+        mModelPill.setPadding(dp(10), 0, dp(8), 0);
+        mModelPill.setBackground(Ui.ripple(mActivity, Ui.SURFACE2, 16, Ui.BORDER));
+        mModelPill.setMinimumHeight(dp(32));
+        mModelText = Ui.text(mActivity, 12.5f, Ui.TEXT2, "");
+        mModelText.setSingleLine(true);
+        mModelText.setEllipsize(TextUtils.TruncateAt.END);
+        mModelText.setMaxWidth(dp(168));
+        mModelPill.addView(mModelText);
+        ImageView mChev = Screen.icon(mActivity, "down", Ui.FAINT, 13);
+        mModelPill.addView(mChev);
+        Ui.margins(mChev, dp(4), 0, 0, 0);
+        mModelPill.setContentDescription("Switch model");
+        mModelPill.setOnClickListener(v -> { hideTray(); mHost.pickModel(); });
+        tools.addView(mModelPill, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(32)));
+        Ui.margins(mModelPill, dp(8), 0, dp(6), 0);
+
         tools.addView(Ui.spacer(mActivity));
         mMic = new MicView(mActivity);
         mMic.setContentDescription("Dictate");

@@ -200,7 +200,16 @@ final class Files {
 
     // ---------------------------------------------------------------- open and share
 
+    /** Normalizes Termux's /data/data/<pkg>/files alias to ctx.getFilesDir() (/data/user/0/...)
+     *  so FileProvider's canonical path prefix check succeeds on Android 10+. */
     static Uri uri(Context ctx, File f) {
+        String termuxFiles = com.termux.shared.termux.TermuxConstants.TERMUX_FILES_DIR_PATH;
+        String path = f.getPath();
+        if (path.equals(termuxFiles)) {
+            f = ctx.getFilesDir();
+        } else if (path.startsWith(termuxFiles + "/")) {
+            f = new File(ctx.getFilesDir(), path.substring(termuxFiles.length() + 1));
+        }
         return FileProvider.getUriForFile(ctx, ctx.getPackageName() + ".fileprovider", f);
     }
 
@@ -244,8 +253,11 @@ final class Files {
 
     /** A fresh file in attachments for the camera to write into. */
     static File newCameraFile() {
+        File dir = attachmentsDir();
+        //noinspection ResultOfMethodCallIgnored
+        dir.mkdirs();
         String stamp = new java.text.SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(new java.util.Date());
-        return new File(attachmentsDir(), stamp + "-photo.jpg");
+        return new File(dir, stamp + "-photo.jpg");
     }
 
     /** Copies a picked document into ~/attachments, where Codex can read it. Not on the main thread. */

@@ -53,9 +53,9 @@ final class RoutinesScreen extends Screen {
     View build() {
         Agents.Agent ag = Agents.get(a, mId);
         LinearLayout col = Ui.column(a);
-        View plus = iconButton(a, "plus", false, v -> editor(null));
-        plus.setContentDescription("New routine");
-        col.addView(topBar("Routines", ag.name, plus), new LinearLayout.LayoutParams(MATCH, WRAP));
+        View plus = iconButton(a, "plus", false, v -> openJobEditor(a, mId, null, this::load));
+        plus.setContentDescription("New cron job");
+        col.addView(topBar("Cron", ag.name, plus), new LinearLayout.LayoutParams(MATCH, WRAP));
 
         ScrollView scroll = new ScrollView(a);
         mBody = Ui.column(a);
@@ -67,8 +67,34 @@ final class RoutinesScreen extends Screen {
 
     @Override
     void onShow() {
+        if (mJobs.length() == 0) mJobs = readJobsFromDisk(mId);
         render(null);
         load();
+    }
+
+    static JSONArray readJobsFromDisk(String agentId) {
+        try {
+            String t = Lemux.readText(Agents.jobs(agentId));
+            if (t == null || t.trim().isEmpty()) return new JSONArray();
+            JSONArray arr = new JSONObject(t).optJSONArray("jobs");
+            return arr == null ? new JSONArray() : arr;
+        } catch (Exception e) {
+            return new JSONArray();
+        }
+    }
+
+    static int runOutputCount(String agentId) {
+        File base = new File(Agents.home(agentId), "cron/output");
+        File[] jobDirs = base.listFiles();
+        if (jobDirs == null) return 0;
+        int n = 0;
+        for (File jd : jobDirs) {
+            if (!jd.isDirectory()) continue;
+            File[] files = jd.listFiles();
+            if (files == null) continue;
+            for (File f : files) if (f.isFile() && !f.getName().startsWith(".")) n++;
+        }
+        return n;
     }
 
     private void load() {
@@ -118,7 +144,7 @@ final class RoutinesScreen extends Screen {
             for (final RunDoc rd : runs) {
                 LinearLayout row = infoRow(rd.jobName, Ui.ago(rd.file.lastModified() / 1000.0), v ->
                     a.push(new FileEditScreen(a, mId, rd.file, rd.jobName,
-                        "Output saved when this routine ran.", FileEditScreen.OTHER)));
+                        "Output saved when this cron job ran.", FileEditScreen.OTHER)));
                 addToGroup(g, row);
             }
             addPadded(mBody, g, 0);
@@ -129,13 +155,13 @@ final class RoutinesScreen extends Screen {
             LinearLayout empty = Ui.column(a);
             empty.setPadding(dp(20), dp(14), dp(20), dp(14));
             empty.setBackground(Ui.round(a, Ui.SURFACE, 18, Ui.BORDER));
-            empty.addView(Ui.semi(a, 15, Ui.TEXT, "Nothing scheduled yet"));
+            empty.addView(Ui.semi(a, 15, Ui.TEXT, "No cron jobs yet"));
             TextView hint = Ui.text(a, 13.5f, Ui.MUTED,
-                "Create a routine with + above, or just ask " + Agents.get(a, mId).name + " in chat.");
+                "Create a scheduled task with + above, or just ask " + Agents.get(a, mId).name + " in chat.");
             empty.addView(hint);
             Ui.margins(hint, 0, dp(4), 0, dp(12));
-            TextView create = Ui.button(a, "New routine", true);
-            create.setOnClickListener(v -> editor(null));
+            TextView create = Ui.button(a, "New cron job", true);
+            create.setOnClickListener(v -> openJobEditor(a, mId, null, this::load));
             empty.addView(create, new LinearLayout.LayoutParams(WRAP, WRAP));
             addPadded(mBody, empty, 0);
             return;
@@ -179,49 +205,53 @@ final class RoutinesScreen extends Screen {
         View chev = icon(a, "chevron", Ui.FAINT, 16);
         row.addView(chev);
         Ui.margins(chev, dp(8), 0, 0, 0);
-        row.setOnClickListener(v -> actions(j, id, name, paused));
+        row.setOnClickListener(v -> openJobActions(a, mId, j, this::load));
         return row;
     }
 
-    private void actions(final JSONObject j, final String id, final String name, final boolean paused) {
+    static void openJobActions(final LemuxActivity a, final String agentId, final JSONObject j, final Runnable onChanged) {
+        final String id = j.optString("id", j.optString("job_id"));
+        final String name = j.optString("name", id);
+        final boolean paused = "paused".equals(j.optString("state")) || !j.optBoolean("enabled", true);
         LinearLayout body = Sheets.sheetBody(a, name, null);
         final Dialog[] d = new Dialog[1];
-        Sheets.sheetRow(body, "Run it now", null, false, false, v -> { d[0].dismiss(); action(id, "run", "Started"); });
-        Sheets.sheetRow(body, "Edit", "Name, schedule or instructions", false, false, v -> { d[0].dismiss(); editor(j); });
+        Sheets.sheetRow(body, "Run it now", null, false, false, v -> { d[0].dismiss(); runJobAction(a, agentId, id, "run", "Started", onChanged); });
+        Sheets.sheetRow(body, "Edit", "Name, schedule or instructions", false, false, v -> { d[0].dismiss(); openJobEditor(a, agentId, j, onChanged); });
         Sheets.sheetRow(body, paused ? "Resume" : "Pause", null, false, false,
-            v -> { d[0].dismiss(); action(id, paused ? "resume" : "pause", paused ? "Resumed" : "Paused"); });
-        File outDir = new File(Agents.home(mId), "cron/output/" + id);
+            v -> { d[0].dismiss(); runJobAction(a, agentId, id, paused ? "resume" : "pause", paused ? "Resumed" : "Paused", onChanged); });
+        File outDir = new File(Agents.home(agentId), "cron/output/" + id);
         if (outDir.isDirectory()) {
             Sheets.sheetRow(body, "View run outputs", null, false, false, v -> {
                 d[0].dismiss();
-                a.push(new FilesScreen(a, mId, outDir));
+                a.push(new FilesScreen(a, agentId, outDir));
             });
         }
         Sheets.sheetRow(body, "Delete", null, false, true, v -> {
             d[0].dismiss();
-            Sheets.panel(a, "Delete this routine?", "It stops running. Chats and outputs already saved stay.",
-                null, "Delete", () -> action(id, null, "Deleted"), null, null).show();
+            Sheets.panel(a, "Delete this cron job?", "It stops running. Chats and outputs already saved stay.",
+                null, "Delete", () -> runJobAction(a, agentId, id, null, "Deleted", onChanged), null, null).show();
         });
         d[0] = Sheets.sheet(body);
         d[0].show();
     }
 
-    private void action(final String id, final String act, final String done) {
+    private static void runJobAction(final LemuxActivity a, final String agentId, final String id,
+                                     final String act, final String done, final Runnable onChanged) {
         a.work(() -> {
             String err = null;
             try {
-                if (act == null) Hermes.deleteJob(mId, id);
-                else Hermes.jobAction(mId, id, act);
+                if (act == null) Hermes.deleteJob(agentId, id);
+                else Hermes.jobAction(agentId, id, act);
             } catch (Exception e) { err = e.getMessage(); }
             final String error = err;
             a.ui(() -> {
                 a.toast(error == null ? done : error);
-                load();
+                if (onChanged != null) onChanged.run();
             });
         });
     }
 
-    private void editor(final JSONObject existing) {
+    static void openJobEditor(final LemuxActivity a, final String agentId, final JSONObject existing, final Runnable onSaved) {
         final boolean editing = existing != null;
         final String jobId = editing ? existing.optString("id", existing.optString("job_id")) : null;
 
@@ -232,7 +262,7 @@ final class RoutinesScreen extends Screen {
 
         TextView whenLabel = Ui.text(a, 12.5f, Ui.TEXT2, "Schedule");
         form.addView(whenLabel);
-        Ui.margins(whenLabel, dp(2), dp(12), 0, dp(6));
+        Ui.margins(whenLabel, Ui.dp(a, 2), Ui.dp(a, 12), 0, Ui.dp(a, 6));
 
         HorizontalScrollView hs = new HorizontalScrollView(a);
         hs.setHorizontalScrollBarEnabled(false);
@@ -242,20 +272,20 @@ final class RoutinesScreen extends Screen {
         for (final String[] p : PRESETS) {
             TextView chip = Ui.chip(a, p[0]);
             chip.setTextSize(12.5f);
-            chip.setPadding(dp(11), dp(7), dp(11), dp(7));
+            chip.setPadding(Ui.dp(a, 11), Ui.dp(a, 7), Ui.dp(a, 11), Ui.dp(a, 7));
             chip.setOnClickListener(v -> schedField.setText(p[1]));
             presets.addView(chip);
-            if (presets.getChildCount() > 1) Ui.margins(chip, dp(6), 0, 0, 0);
+            if (presets.getChildCount() > 1) Ui.margins(chip, Ui.dp(a, 6), 0, 0, 0);
         }
         hs.addView(presets);
         form.addView(hs, Ui.match());
         form.addView(schedField, Ui.match());
-        Ui.margins(schedField, 0, dp(8), 0, 0);
+        Ui.margins(schedField, 0, Ui.dp(a, 8), 0, 0);
 
         TextView promptLabel = Ui.text(a, 12.5f, Ui.TEXT2, "Instructions");
         form.addView(promptLabel);
-        Ui.margins(promptLabel, dp(2), dp(12), 0, dp(6));
-        final EditText promptField = Sheets.field(a, "What should " + Agents.get(a, mId).name + " do?", false);
+        Ui.margins(promptLabel, Ui.dp(a, 2), Ui.dp(a, 12), 0, Ui.dp(a, 6));
+        final EditText promptField = Sheets.field(a, "What should " + Agents.get(a, agentId).name + " do?", false);
         promptField.setSingleLine(false);
         promptField.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
         promptField.setMinLines(3);
@@ -264,7 +294,7 @@ final class RoutinesScreen extends Screen {
         form.addView(promptField, Ui.match());
 
         final String[] deliver = {editing ? existing.optString("deliver", "local") : "local"};
-        if (Agents.telegramLinked(mId)) {
+        if (Agents.telegramLinked(agentId)) {
             LinearLayout delRow = Ui.row(a);
             delRow.addView(Ui.text(a, 12.5f, Ui.TEXT2, "Deliver to"), Ui.weight());
             final TextView localChip = Ui.chip(a, "In app");
@@ -280,13 +310,13 @@ final class RoutinesScreen extends Screen {
             tgChip.setOnClickListener(v -> { deliver[0] = "telegram"; sync.run(); });
             delRow.addView(localChip);
             delRow.addView(tgChip);
-            Ui.margins(tgChip, dp(6), 0, 0, 0);
+            Ui.margins(tgChip, Ui.dp(a, 6), 0, 0, 0);
             sync.run();
             form.addView(delRow, Ui.match());
-            Ui.margins(delRow, 0, dp(12), 0, 0);
+            Ui.margins(delRow, 0, Ui.dp(a, 12), 0, 0);
         }
 
-        Sheets.panel(a, editing ? "Edit routine" : "New routine", null, form,
+        Sheets.panel(a, editing ? "Edit cron job" : "New cron job", null, form,
             editing ? "Save" : "Create", () -> {
                 final String n = nameField.getText().toString().trim();
                 final String s = schedField.getText().toString().trim();
@@ -299,16 +329,16 @@ final class RoutinesScreen extends Screen {
                     String err = null;
                     try {
                         if (editing) {
-                            Hermes.updateJob(mId, jobId, Json.obj("name", n).put("schedule", s)
+                            Hermes.updateJob(agentId, jobId, Json.obj("name", n).put("schedule", s)
                                 .put("prompt", pr).put("deliver", deliver[0]));
                         } else {
-                            Hermes.createJob(mId, n, s, pr, deliver[0]);
+                            Hermes.createJob(agentId, n, s, pr, deliver[0]);
                         }
                     } catch (Exception e) { err = e.getMessage(); }
                     final String error = err;
                     a.ui(() -> {
-                        a.toast(error == null ? (editing ? "Saved" : "Routine created") : error);
-                        load();
+                        a.toast(error == null ? (editing ? "Saved" : "Cron job created") : error);
+                        if (onSaved != null) onSaved.run();
                     });
                 });
             }, null, null).show();

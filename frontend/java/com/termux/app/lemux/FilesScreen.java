@@ -26,25 +26,40 @@ import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Date;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 
-/** An agent's files: identity/config shortcuts (System), a real native file browser (Browse),
- *  and chat attachments/media sorted by month (By month). Nothing is a copy. */
+/** An agent's files: identity/config shortcuts with expandable folder dropdowns (System), a real
+ *  native file browser (Browse), and saved docs, media, code and cron outputs (Artifacts).
+ *  Nothing is a copy. */
 final class FilesScreen extends Screen {
 
-    private static final int TAB_SYSTEM = 0, TAB_BROWSE = 1, TAB_MONTH = 2;
+    private static final int TAB_SYSTEM = 0, TAB_BROWSE = 1, TAB_ARTIFACTS = 2;
     private static final int REQ_IMPORT = 0x7B01;
     private static final long MAX_EDIT_BYTES = 1024 * 1024;
+    private static final int MAX_TREE_DEPTH = 5;
+
+    private static final class Artifact {
+        final File file;
+        final String source, category, displayName;
+        Artifact(File file, String source, String category, String displayName) {
+            this.file = file; this.source = source; this.category = category; this.displayName = displayName;
+        }
+    }
 
     private String mId;
     private int mTab;
     private File mRootDir, mCurrentDir;
     private boolean mShowHidden = true;
+    private String mArtifactFilter = "all";
+    private final Set<String> mExpandedDirs = new HashSet<>();
     private LinearLayout mChips, mBody;
-    private TextView mSystemTab, mBrowseTab, mMonthTab;
+    private TextView mSystemTab, mBrowseTab, mArtifactsTab;
     private View mPlusBtn;
 
     FilesScreen(LemuxActivity a, String agentId) {
@@ -62,6 +77,13 @@ final class FilesScreen extends Screen {
         mTab = TAB_BROWSE;
         mRootDir = new File(Lemux.home());
         mCurrentDir = startDir != null && startDir.isDirectory() ? startDir : mRootDir;
+    }
+
+    /** Opens directly to the Artifacts tab. */
+    static FilesScreen artifacts(LemuxActivity a, String agentId) {
+        FilesScreen s = new FilesScreen(a, agentId);
+        s.mTab = TAB_ARTIFACTS;
+        return s;
     }
 
     @Override
@@ -83,10 +105,10 @@ final class FilesScreen extends Screen {
         tabs.setBackground(Ui.round(a, Ui.SURFACE, 12, 0));
         mSystemTab = tab("System", TAB_SYSTEM);
         mBrowseTab = tab("Browse", TAB_BROWSE);
-        mMonthTab = tab("By month", TAB_MONTH);
+        mArtifactsTab = tab("Artifacts", TAB_ARTIFACTS);
         tabs.addView(mSystemTab, Ui.weight());
         tabs.addView(mBrowseTab, Ui.weight());
-        tabs.addView(mMonthTab, Ui.weight());
+        tabs.addView(mArtifactsTab, Ui.weight());
         addPadded(col, tabs, 14);
 
         ScrollView scroll = new ScrollView(a);
@@ -167,11 +189,11 @@ final class FilesScreen extends Screen {
         chips();
         styleTab(mSystemTab, mTab == TAB_SYSTEM);
         styleTab(mBrowseTab, mTab == TAB_BROWSE);
-        styleTab(mMonthTab, mTab == TAB_MONTH);
+        styleTab(mArtifactsTab, mTab == TAB_ARTIFACTS);
         if (mPlusBtn != null) mPlusBtn.setVisibility(mTab == TAB_BROWSE ? View.VISIBLE : View.INVISIBLE);
         mBody.removeAllViews();
         if (mTab == TAB_BROWSE) browse();
-        else if (mTab == TAB_MONTH) byMonth();
+        else if (mTab == TAB_ARTIFACTS) artifactsTab();
         else system();
     }
 
@@ -233,26 +255,194 @@ final class FilesScreen extends Screen {
             + "one thing at a time. Most of this has a proper switch on " + ag.name + "'s page.", FileEditScreen.OTHER))));
         final File jobs = Agents.jobs(ag.id);
         if (jobs.isFile()) {
-            addToGroup(settings, fileRow("clock", "cron/jobs.json", "Routines", jobs, v -> a.push(new FileEditScreen(a, ag.id,
-                jobs, "Routines", "The scheduled jobs Hermes runs on its own. Easier to manage from Routines on "
+            addToGroup(settings, fileRow("clock", "cron/jobs.json", "Cron jobs", jobs, v -> a.push(new FileEditScreen(a, ag.id,
+                jobs, "Cron", "The scheduled jobs Hermes runs on its own. Easier to manage from Cron on "
                 + ag.name + "'s page; edit here only if you know the format.", FileEditScreen.OTHER))));
         }
         mBody.addView(sectionLabel("CONFIG"));
         addPadded(mBody, settings, 0);
 
+        LinearLayout foldersHead = Ui.row(a);
+        foldersHead.setPadding(dp(20), dp(22), dp(16), dp(8));
+        TextView flbl = Ui.text(a, 13, Ui.FAINT, "FOLDERS");
+        flbl.setLetterSpacing(0.08f);
+        foldersHead.addView(flbl, Ui.weight());
+        TextView dotToggle = Ui.text(a, 11.5f, mShowHidden ? Ui.TEXT : Ui.FAINT, ".*");
+        dotToggle.setTypeface(Ui.MONO);
+        dotToggle.setPadding(dp(10), dp(4), dp(10), dp(4));
+        dotToggle.setBackground(Ui.ripple(a, mShowHidden ? Ui.SURFACE2 : Ui.SURFACE, 10, mShowHidden ? Ui.BORDER : 0));
+        dotToggle.setContentDescription("Toggle dotfiles");
+        dotToggle.setOnClickListener(v -> { mShowHidden = !mShowHidden; refresh(); });
+        foldersHead.addView(dotToggle);
+        mBody.addView(foldersHead, Ui.match());
+
         LinearLayout folders = group();
-        folderRow(folders, "Workspace (~)", new File(Lemux.home()));
-        folderRow(folders, ag.isDefault() ? "Hermes home" : ag.name + "'s home", Agents.home(ag.id));
-        folderRow(folders, "Memories", new File(Agents.home(ag.id), "memories"));
-        folderRow(folders, "Skills", Agents.skills(ag.id));
-        folderRow(folders, "Routine outputs", new File(Agents.home(ag.id), "cron/output"));
-        folderRow(folders, "Attachments", Files.attachmentsDir());
-        mBody.addView(sectionLabel("FOLDERS"));
+        addFolderDropdown(folders, "Workspace (~)", new File(Lemux.home()), 0);
+        addFolderDropdown(folders, ag.isDefault() ? "Hermes home" : ag.name + "'s home", Agents.home(ag.id), 0);
+        addFolderDropdown(folders, "Memories", new File(Agents.home(ag.id), "memories"), 0);
+        addFolderDropdown(folders, "Skills", Agents.skills(ag.id), 0);
+        addFolderDropdown(folders, "Cron outputs", new File(Agents.home(ag.id), "cron/output"), 0);
+        addFolderDropdown(folders, "Attachments", Files.attachmentsDir(), 0);
         addPadded(mBody, folders, 0);
 
-        TextView note = Ui.text(a, 13, Ui.FAINT, "API keys live in .env and stay masked here on purpose.");
+        TextView note = Ui.text(a, 13, Ui.FAINT, "Tap a folder to expand it inline. Hold any item for actions. API keys stay masked here on purpose.");
+        note.setLineSpacing(0, 1.2f);
         note.setPadding(dp(20), dp(14), dp(20), 0);
         mBody.addView(note);
+    }
+
+    private void addFolderDropdown(LinearLayout container, String label, final File dir, int depth) {
+        final String key = dir.getAbsolutePath();
+        final boolean expanded = mExpandedDirs.contains(key);
+        File[] kids = dir.listFiles();
+        List<File> dirs = new ArrayList<>(), files = new ArrayList<>();
+        if (kids != null) {
+            for (File f : kids) {
+                if (!mShowHidden && f.getName().startsWith(".")) continue;
+                if (f.isDirectory()) dirs.add(f);
+                else files.add(f);
+            }
+        }
+        java.util.Comparator<File> byName = (x, y) -> x.getName().compareToIgnoreCase(y.getName());
+        java.util.Collections.sort(dirs, byName);
+        java.util.Collections.sort(files, byName);
+        int total = dirs.size() + files.size();
+        String count = total == 0 ? "Empty" : total == 1 ? "1 item" : total + " items";
+
+        LinearLayout row = Ui.row(a);
+        int leftPad = depth == 0 ? dp(16) : dp(16 + depth * 18);
+        row.setPadding(leftPad, dp(11), dp(14), dp(11));
+        row.setMinimumHeight(dp(depth == 0 ? 52 : 46));
+        row.setBackground(Ui.press(a));
+
+        if (depth > 0) {
+            View guide = new View(a);
+            guide.setBackgroundColor(Ui.BORDER);
+            LinearLayout.LayoutParams glp = new LinearLayout.LayoutParams(dp(1), dp(22));
+            glp.rightMargin = dp(10);
+            row.addView(guide, glp);
+        }
+
+        ImageView chev = icon(a, expanded ? "down" : "chevron", expanded ? Ui.TEXT2 : Ui.FAINT, 14);
+        row.addView(chev);
+        Ui.margins(chev, 0, 0, dp(8), 0);
+
+        ImageView folderIc = icon(a, "folder", depth == 0 ? Ui.TEXT2 : Ui.MUTED, 16);
+        row.addView(folderIc);
+        Ui.margins(folderIc, 0, 0, dp(10), 0);
+
+        TextView name = Ui.text(a, depth == 0 ? 15 : 14, Ui.TEXT, label);
+        name.setSingleLine(true);
+        name.setEllipsize(TextUtils.TruncateAt.MIDDLE);
+        if (depth == 0) name.setTypeface(Ui.MEDIUM);
+        row.addView(name, Ui.weight());
+
+        TextView meta = Ui.text(a, 12.5f, Ui.FAINT, count);
+        row.addView(meta);
+        Ui.margins(meta, dp(8), 0, 0, 0);
+
+        row.setOnClickListener(v -> {
+            if (depth >= MAX_TREE_DEPTH && !expanded) {
+                openDir(dir);
+                return;
+            }
+            if (mExpandedDirs.contains(key)) mExpandedDirs.remove(key);
+            else mExpandedDirs.add(key);
+            refresh();
+        });
+        row.setOnLongClickListener(v -> {
+            folderDropdownMenu(dir);
+            return true;
+        });
+        addToGroup(container, row);
+
+        if (expanded) {
+            if (total == 0) {
+                LinearLayout empty = Ui.row(a);
+                empty.setPadding(dp(16 + (depth + 1) * 18), dp(8), dp(16), dp(10));
+                empty.addView(Ui.text(a, 12.5f, Ui.FAINT, "Empty folder"));
+                addToGroup(container, empty);
+                return;
+            }
+            int limit = 80;
+            int shown = 0;
+            for (File d : dirs) {
+                if (shown++ >= limit) break;
+                addFolderDropdown(container, d.getName(), d, depth + 1);
+            }
+            for (File f : files) {
+                if (shown++ >= limit) break;
+                addTreeFileRow(container, f, depth + 1);
+            }
+            if (total > limit) {
+                LinearLayout more = Ui.row(a);
+                more.setPadding(dp(16 + (depth + 1) * 18), dp(9), dp(16), dp(10));
+                more.setBackground(Ui.press(a));
+                more.addView(Ui.text(a, 12.5f, Ui.TEXT2, "Open all " + total + " items in Browse →"));
+                more.setOnClickListener(v -> openDir(dir));
+                addToGroup(container, more);
+            }
+        }
+    }
+
+    private void addTreeFileRow(LinearLayout container, final File f, int depth) {
+        LinearLayout row = Ui.row(a);
+        row.setPadding(dp(16 + depth * 18), dp(9), dp(14), dp(9));
+        row.setMinimumHeight(dp(44));
+        row.setBackground(Ui.press(a));
+
+        View guide = new View(a);
+        guide.setBackgroundColor(Ui.BORDER);
+        LinearLayout.LayoutParams glp = new LinearLayout.LayoutParams(dp(1), dp(22));
+        glp.rightMargin = dp(10);
+        row.addView(guide, glp);
+
+        TextView ext = Ui.mono(a, 9f, isSecret(f) ? Ui.AMBER : Ui.FAINT);
+        ext.setText(badgeLabel(f));
+        ext.setGravity(Gravity.CENTER);
+        ext.setBackground(Ui.round(a, Ui.SURFACE2, 6, 0));
+        row.addView(ext, new LinearLayout.LayoutParams(dp(34), dp(24)));
+        Ui.margins(ext, 0, 0, dp(10), 0);
+
+        TextView name = Ui.mono(a, 13, isSecret(f) ? Ui.AMBER : Ui.TEXT2);
+        name.setText(f.getName());
+        name.setSingleLine(true);
+        name.setEllipsize(TextUtils.TruncateAt.MIDDLE);
+        row.addView(name, Ui.weight());
+
+        TextView meta = Ui.text(a, 11.5f, Ui.FAINT, Files.size(f.length()));
+        row.addView(meta);
+        Ui.margins(meta, dp(8), 0, 0, 0);
+
+        row.setOnClickListener(v -> openFile(f));
+        row.setOnLongClickListener(v -> { entryMenu(f, false); return true; });
+        addToGroup(container, row);
+    }
+
+    private void folderDropdownMenu(final File dir) {
+        LinearLayout body = Sheets.sheetBody(a, dir.getName().isEmpty() ? "~" : dir.getName(), Ui.shortPath(dir.getAbsolutePath()));
+        final Dialog[] d = new Dialog[1];
+        Sheets.sheetRow(body, "Open in Browse", "Full-screen explorer with breadcrumbs", false, false, v -> {
+            d[0].dismiss();
+            openDir(dir);
+        });
+        Sheets.sheetRow(body, "New file here", null, false, false, v -> {
+            d[0].dismiss();
+            mCurrentDir = dir;
+            promptNewFile();
+        });
+        Sheets.sheetRow(body, "New folder here", null, false, false, v -> {
+            d[0].dismiss();
+            mCurrentDir = dir;
+            promptNewFolder();
+        });
+        Sheets.sheetRow(body, "Import file here", "Pick from your phone", false, false, v -> {
+            d[0].dismiss();
+            mCurrentDir = dir;
+            launchImport();
+        });
+        d[0] = Sheets.sheet(body);
+        d[0].show();
     }
 
     private LinearLayout fileRow(String icon, String name, String hint, File f, View.OnClickListener l) {
@@ -284,13 +474,6 @@ final class FilesScreen extends Screen {
         row.addView(text, Ui.weight());
         row.addView(icon(a, "chevron", Ui.FAINT, 16));
         return row;
-    }
-
-    private void folderRow(LinearLayout group, String label, final File dir) {
-        String[] names = dir.list();
-        String count = names == null ? "Empty" : names.length == 1 ? "1 item" : names.length + " items";
-        LinearLayout row = infoRow(label, count, v -> openDir(dir));
-        addToGroup(group, row);
     }
 
     // ------------------------------------------------------------------ browse
@@ -503,35 +686,47 @@ final class FilesScreen extends Screen {
         final Dialog[] d = new Dialog[1];
         Sheets.sheetRow(body, "Import file here", "Pick from your phone", false, false, v -> {
             d[0].dismiss();
-            Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*");
-            try { a.startActivityForResult(i, REQ_IMPORT); }
-            catch (Exception e) { a.toast("No file picker available"); }
+            launchImport();
         });
         Sheets.sheetRow(body, "New file", null, false, false, v -> {
             d[0].dismiss();
-            final EditText f = Sheets.field(a, "notes.md", false);
-            Sheets.panel(a, "New file", null, f, "Create", () -> {
-                String n = f.getText().toString().trim();
-                if (n.isEmpty() || n.contains("/")) { a.toast("Enter a simple file name"); return; }
-                File out = new File(mCurrentDir, n);
-                if (!out.exists() && !Lemux.writeText(out, "")) { a.toast("Couldn't create file"); return; }
-                refresh();
-                a.push(new FileEditScreen(a, mId, out, n, Ui.shortPath(out.getPath()), FileEditScreen.OTHER));
-            }, null, null).show();
+            promptNewFile();
         });
         Sheets.sheetRow(body, "New folder", null, false, false, v -> {
             d[0].dismiss();
-            final EditText f = Sheets.field(a, "Folder name", false);
-            Sheets.panel(a, "New folder", null, f, "Create", () -> {
-                String n = f.getText().toString().trim();
-                if (n.isEmpty() || n.contains("/")) { a.toast("Enter a simple folder name"); return; }
-                File dir = new File(mCurrentDir, n);
-                if (!dir.mkdirs() && !dir.isDirectory()) { a.toast("Couldn't create folder"); return; }
-                refresh();
-            }, null, null).show();
+            promptNewFolder();
         });
         d[0] = Sheets.sheet(body);
         d[0].show();
+    }
+
+    private void launchImport() {
+        Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*");
+        try { a.startActivityForResult(i, REQ_IMPORT); }
+        catch (Exception e) { a.toast("No file picker available"); }
+    }
+
+    private void promptNewFile() {
+        final EditText f = Sheets.field(a, "notes.md", false);
+        Sheets.panel(a, "New file", null, f, "Create", () -> {
+            String n = f.getText().toString().trim();
+            if (n.isEmpty() || n.contains("/")) { a.toast("Enter a simple file name"); return; }
+            File out = new File(mCurrentDir, n);
+            if (!out.exists() && !Lemux.writeText(out, "")) { a.toast("Couldn't create file"); return; }
+            refresh();
+            a.push(new FileEditScreen(a, mId, out, n, Ui.shortPath(out.getPath()), FileEditScreen.OTHER));
+        }, null, null).show();
+    }
+
+    private void promptNewFolder() {
+        final EditText f = Sheets.field(a, "Folder name", false);
+        Sheets.panel(a, "New folder", null, f, "Create", () -> {
+            String n = f.getText().toString().trim();
+            if (n.isEmpty() || n.contains("/")) { a.toast("Enter a simple folder name"); return; }
+            File dir = new File(mCurrentDir, n);
+            if (!dir.mkdirs() && !dir.isDirectory()) { a.toast("Couldn't create folder"); return; }
+            refresh();
+        }, null, null).show();
     }
 
     private void entryMenu(final File f, final boolean isDir) {
@@ -567,11 +762,6 @@ final class FilesScreen extends Screen {
             if (cm != null) cm.setPrimaryClip(ClipData.newPlainText("path", path));
             a.toast("Copied path");
         });
-        Sheets.sheetRow(body, "Open folder in terminal", "Power-user shell", false, false, v -> {
-            d[0].dismiss();
-            File dir = isDir ? f : f.getParentFile();
-            a.openTerminal("cd " + Lemux.q(dir.getAbsolutePath()) + " && ls -la");
-        });
         Sheets.sheetRow(body, "Delete", null, false, true, v -> {
             d[0].dismiss();
             Sheets.panel(a, "Delete " + f.getName() + "?",
@@ -594,84 +784,182 @@ final class FilesScreen extends Screen {
         f.delete();
     }
 
-    // ------------------------------------------------------------------ by month
+    // ------------------------------------------------------------------ artifacts
 
-    private void byMonth() {
-        File[] all = Files.attachmentsDir().listFiles();
-        List<File> files = new ArrayList<>();
-        if (all != null) for (File f : all) if (f.isFile() && !f.getName().startsWith(".")) files.add(f);
-        if (files.isEmpty()) {
+    private void artifactsTab() {
+        HorizontalScrollView hs = new HorizontalScrollView(a);
+        hs.setHorizontalScrollBarEnabled(false);
+        LinearLayout filterRow = Ui.row(a);
+        filterRow.setPadding(dp(16), dp(14), dp(16), dp(4));
+        String[][] filters = {
+            {"all", "All"},
+            {"docs", "Docs"},
+            {"media", "Media"},
+            {"code", "Code"},
+            {"cron", "Cron"},
+        };
+        for (final String[] f : filters) {
+            boolean on = f[0].equals(mArtifactFilter);
+            TextView c = Ui.chip(a, f[1]);
+            c.setTextSize(13);
+            c.setPadding(dp(13), dp(7), dp(13), dp(7));
+            if (on) {
+                c.setTextColor(Ui.ON_ACCENT);
+                c.setTypeface(Ui.SEMI);
+                c.setBackground(Ui.ripple(a, Ui.ACCENT, 18, 0));
+            }
+            c.setOnClickListener(v -> { mArtifactFilter = f[0]; refresh(); });
+            filterRow.addView(c);
+            if (filterRow.getChildCount() > 1) Ui.margins(c, dp(8), 0, 0, 0);
+        }
+        hs.addView(filterRow);
+        mBody.addView(hs, new LinearLayout.LayoutParams(MATCH, WRAP));
+
+        List<Artifact> all = collectArtifacts();
+        List<Artifact> filtered = new ArrayList<>();
+        for (Artifact art : all) {
+            if ("all".equals(mArtifactFilter) || mArtifactFilter.equals(art.category)) filtered.add(art);
+        }
+        if (filtered.isEmpty()) {
             LinearLayout empty = Ui.column(a);
             empty.setGravity(Gravity.CENTER_HORIZONTAL);
             empty.setPadding(dp(32), dp(56), dp(32), 0);
             empty.addView(icon(a, "file", Ui.FAINT, 28));
-            TextView t = Ui.text(a, 15, Ui.MUTED, "Photos and files you send in chats land here, sorted by month.");
+            String msg = all.isEmpty()
+                ? "Docs, images, code, plans and cron outputs you create or share with "
+                    + Agents.get(a, mId).name + " show up here."
+                : "No " + mArtifactFilter + " artifacts yet.";
+            TextView t = Ui.text(a, 14.5f, Ui.MUTED, msg);
             t.setGravity(Gravity.CENTER);
+            t.setLineSpacing(0, 1.25f);
             t.setPadding(0, dp(12), 0, 0);
             empty.addView(t);
             mBody.addView(empty, new LinearLayout.LayoutParams(MATCH, WRAP));
             return;
         }
-        File[] sorted = files.toArray(new File[0]);
-        Arrays.sort(sorted, (x, y) -> Long.compare(y.lastModified(), x.lastModified()));
+        java.util.Collections.sort(filtered, (x, y) -> Long.compare(y.file.lastModified(), x.file.lastModified()));
         SimpleDateFormat month = new SimpleDateFormat("MMMM yyyy", Locale.getDefault());
-        Map<String, List<File>> groups = new LinkedHashMap<>();
-        for (File f : sorted) {
-            String k = month.format(new Date(f.lastModified()));
-            List<File> g = groups.get(k);
+        Map<String, List<Artifact>> groups = new LinkedHashMap<>();
+        for (Artifact art : filtered) {
+            String k = month.format(new Date(art.file.lastModified()));
+            List<Artifact> g = groups.get(k);
             if (g == null) { g = new ArrayList<>(); groups.put(k, g); }
-            g.add(f);
+            g.add(art);
         }
-        for (Map.Entry<String, List<File>> e : groups.entrySet()) {
+        for (Map.Entry<String, List<Artifact>> e : groups.entrySet()) {
             long bytes = 0;
-            for (File f : e.getValue()) bytes += f.length();
+            for (Artifact art : e.getValue()) bytes += art.file.length();
             int n = e.getValue().size();
             LinearLayout head = Ui.row(a);
-            head.setPadding(dp(20), dp(22), dp(20), dp(8));
+            head.setPadding(dp(20), dp(18), dp(20), dp(8));
             TextView m = Ui.semi(a, 14, Ui.TEXT, e.getKey());
             head.addView(m, Ui.weight());
-            head.addView(Ui.text(a, 13, Ui.FAINT, (n == 1 ? "1 file" : n + " files") + " · " + Files.size(bytes)));
+            head.addView(Ui.text(a, 13, Ui.FAINT, (n == 1 ? "1 item" : n + " items") + " · " + Files.size(bytes)));
             mBody.addView(head);
             LinearLayout g = group();
-            for (File f : e.getValue()) addToGroup(g, attachmentRow(f));
+            for (Artifact art : e.getValue()) addToGroup(g, artifactRow(art));
             addPadded(mBody, g, 0);
         }
-        TextView note = Ui.text(a, 13, Ui.FAINT, "Tap to open. Hold to share.");
+        TextView note = Ui.text(a, 13, Ui.FAINT, "Tap to open. Hold for chat, share or delete.");
         note.setPadding(dp(20), dp(14), dp(20), 0);
         mBody.addView(note);
     }
 
-    private View attachmentRow(final File f) {
+    private List<Artifact> collectArtifacts() {
+        List<Artifact> out = new ArrayList<>();
+        Set<String> seen = new LinkedHashSet<>();
+        File agentHome = Agents.home(mId);
+        scanArtifactTree(new File(agentHome, "cron/output"), "Cron", "cron", 0, 2, out, seen);
+        scanArtifactTree(new File(agentHome, "plans"), "Plans", null, 0, 2, out, seen);
+        scanArtifactTree(new File(agentHome, "workspace"), "Workspace", null, 0, 2, out, seen);
+        scanArtifactTree(Files.attachmentsDir(), "Chat", null, 0, 1, out, seen);
+
+        File home = new File(Lemux.home());
+        File[] top = home.listFiles();
+        if (top != null) {
+            for (File f : top) {
+                String n = f.getName();
+                if (n.startsWith(".")) continue;
+                if (f.isFile()) {
+                    addArtifact(f, "Workspace", null, out, seen);
+                } else if (f.isDirectory() && !"tmp".equals(n) && !"attachments".equals(n)) {
+                    scanArtifactTree(f, n, null, 0, 1, out, seen);
+                }
+            }
+        }
+        return out;
+    }
+
+    private void scanArtifactTree(File dir, String source, String forcedCat, int depth, int maxDepth,
+                                  List<Artifact> out, Set<String> seen) {
+        if (dir == null || !dir.isDirectory() || depth > maxDepth || out.size() >= 300) return;
+        File[] kids = dir.listFiles();
+        if (kids == null) return;
+        for (File f : kids) {
+            if (f.getName().startsWith(".")) continue;
+            if (f.isDirectory()) scanArtifactTree(f, source, forcedCat, depth + 1, maxDepth, out, seen);
+            else if (f.isFile()) addArtifact(f, source, forcedCat, out, seen);
+            if (out.size() >= 300) return;
+        }
+    }
+
+    private static void addArtifact(File f, String source, String forcedCat, List<Artifact> out, Set<String> seen) {
+        if (isSecret(f)) return;
+        String key;
+        try { key = f.getCanonicalPath(); } catch (Exception e) { key = f.getAbsolutePath(); }
+        if (!seen.add(key)) return;
+        String name = f.getName();
+        if ("Chat".equals(source)) name = name.replaceFirst("^\\d{8}-\\d{6}-(\\d+-)?", "");
+        String cat = forcedCat != null ? forcedCat : classifyArtifact(f.getName());
+        out.add(new Artifact(f, source, cat, name.isEmpty() ? f.getName() : name));
+    }
+
+    private static String classifyArtifact(String name) {
+        if (Files.isImage(name) || Files.isVideo(name)) return "media";
+        switch (Files.ext(name)) {
+            case "mp3": case "wav": case "m4a": case "ogg": case "flac": case "opus":
+                return "media";
+            case "py": case "js": case "ts": case "java": case "sh": case "html": case "css":
+            case "json": case "yaml": case "yml": case "toml": case "xml": case "sql": case "c": case "cpp":
+                return "code";
+            default:
+                return "docs";
+        }
+    }
+
+    private View artifactRow(final Artifact art) {
+        final File f = art.file;
         LinearLayout row = Ui.row(a);
         row.setPadding(dp(16), dp(10), dp(16), dp(10));
-        row.setMinimumHeight(dp(56));
+        row.setMinimumHeight(dp(58));
         row.setBackground(Ui.press(a));
-        final String path = f.getAbsolutePath();
-        row.setOnClickListener(v -> Files.open(a, path));
-        row.setOnLongClickListener(v -> { Files.share(a, path); return true; });
+        row.setOnClickListener(v -> openFile(f));
+        row.setOnLongClickListener(v -> { entryMenu(f, false); return true; });
 
         FrameLayout thumb = new FrameLayout(a);
-        thumb.setBackground(Ui.round(a, Ui.SURFACE2, 8, 0));
+        thumb.setBackground(Ui.round(a, Ui.SURFACE2, 10, 0));
         thumb.setClipToOutline(true);
-        final ImageView i = new ImageView(a);
         if (Files.isImage(f.getName())) {
+            ImageView i = new ImageView(a);
             i.setScaleType(ImageView.ScaleType.CENTER_CROP);
             thumb.addView(i, new FrameLayout.LayoutParams(MATCH, MATCH));
-            final int px = dp(40);
-            Thumbs.load(a, i, path, px);
+            Thumbs.load(a, i, f.getAbsolutePath(), dp(42));
         } else {
-            i.setImageDrawable(Shapes.icon(a, "file", Ui.TEXT2));
-            thumb.addView(i, new FrameLayout.LayoutParams(dp(18), dp(18), Gravity.CENTER));
+            TextView ext = Ui.mono(a, 9.5f, "cron".equals(art.category) ? Ui.TEXT2 : Ui.MUTED);
+            ext.setText("cron".equals(art.category) ? "CRON" : badgeLabel(f));
+            ext.setGravity(Gravity.CENTER);
+            thumb.addView(ext, new FrameLayout.LayoutParams(MATCH, MATCH));
         }
-        row.addView(thumb, new LinearLayout.LayoutParams(dp(40), dp(40)));
+        row.addView(thumb, new LinearLayout.LayoutParams(dp(42), dp(42)));
 
         LinearLayout text = Ui.column(a);
-        text.setPadding(dp(12), 0, 0, 0);
-        TextView n = Ui.text(a, 15, Ui.TEXT, f.getName());
+        text.setPadding(dp(12), 0, dp(8), 0);
+        TextView n = Ui.text(a, 14.5f, Ui.TEXT, art.displayName);
         n.setSingleLine(true);
         n.setEllipsize(TextUtils.TruncateAt.MIDDLE);
         text.addView(n);
-        text.addView(Ui.text(a, 13, Ui.MUTED, Files.size(f.length()) + " · " + Ui.ago(f.lastModified() / 1000.0)));
+        text.addView(Ui.text(a, 12.5f, Ui.MUTED,
+            art.source + " · " + Files.size(f.length()) + " · " + Ui.ago(f.lastModified() / 1000.0)));
         row.addView(text, Ui.weight());
         return row;
     }

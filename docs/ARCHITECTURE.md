@@ -99,9 +99,9 @@ appears after a failed install.
 
 | Class | What it does |
 |---|---|
-| `Lemux` | Constants (`PORT=8652`, `HOST`), paths, `installBundled()` (asset -> `dpkg -i`), `environment()`, `run()` (shell with no TTY, streamed output), `ensureApiConfig()` (writes API server settings into `~/.hermes/.env`), `.env` read/write |
-| `Gateway` | Singleton: states STOPPED/STARTING/READY/FAILED; `ensure()` runs `hermes gateway ensure` (or `restart --detach -y`) and polls `Hermes.healthy()` for up to 45 s; maps exit codes 3-7 to human messages |
-| `Hermes` | HTTP client for the API: sessions, messages, jobs, approvals, stop, and `chat()` which returns an SSE `Stream`. Profile `default` is the bare base URL; any other profile is `/p/<profile>/` |
+| `Lemux` | Constants (`PORT=8652`, `HOST`), paths, `installBundled()` (asset -> `dpkg -i`), `environment()`, `run()` (shell with no TTY, streamed output), `ensureApiConfig()` / `ensureProfileApiKey()` (API server settings and distinct per-profile `API_SERVER_KEY` in `.env`), `.hushlogin` creation, `.env` read/write |
+| `Gateway` | Singleton: states STOPPED/STARTING/READY/FAILED; `ensure()` runs `hermes gateway ensure` (or `restart --detach -y`), queues pending restarts, and polls `Hermes.healthy()`; maps exit codes 3-7 to human messages |
+| `Hermes` | HTTP client for the API: sessions, model options (`/api/model/options?include_unconfigured=false`), session model lock, messages, jobs, approvals, stop, and `chat()` which returns an SSE `Stream`. Sends each profile's own Bearer key; profile `default` is the bare base URL, any other profile is `/p/<profile>/` |
 | `Runs` | In-flight chat turns keyed `profile/session`. The SSE stream lives here, not in a screen, because Hermes treats a dropped connection as an interrupt. Holds text, thinking, tool `Step`s, pending approval |
 | `Agents` | Agents = Hermes profiles (default = Hermes itself; others under `~/.hermes/profiles/`). Look (shape, colour) lives in the app's SharedPreferences `lemux`. Providers list, per-agent `.env`, `hermes -p <id> ...` commands |
 | `Backend` | Starts and talks to `hermes serve` on 8653 (Hermes Desktop's headless backend). Session token in `~/.hermes/lemux-backend.token`, passed as `HERMES_DASHBOARD_SESSION_TOKEN=file:...`; `ensure()` waits up to 180 s for `/api/status` |

@@ -1,6 +1,7 @@
 package com.termux.app.lemux;
 
 import android.app.Dialog;
+import android.text.TextUtils;
 import android.view.Gravity;
 import android.view.View;
 import android.widget.EditText;
@@ -9,16 +10,20 @@ import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
 
+import org.json.JSONArray;
+import org.json.JSONObject;
+
 import java.io.File;
 import java.util.List;
 
-/** One agent's page: its bot, its three files (soul, memory, what it knows about you), and the
- *  settings that belong to it. The small bots either side step to the neighbouring agents. */
+/** One agent's page: its bot, its three files (soul, memory, what it knows about you), its cron
+ *  jobs, and the settings that belong to it. The small bots either side step to the neighbouring agents. */
 final class AgentScreen extends Screen implements Gateway.Listener {
 
     private String mId;
     private LinearLayout mBody;
     private boolean mTelegram;
+    private JSONArray mJobs = new JSONArray();
 
     AgentScreen(LemuxActivity a, String agentId) {
         super(a);
@@ -45,7 +50,25 @@ final class AgentScreen extends Screen implements Gateway.Listener {
         boolean linked = Agents.telegramLinked(mId);
         if (linked && !mTelegram && mBody != null && mBody.getChildCount() > 0) Gateway.get().ensure(a, true);
         mTelegram = linked;
+        mJobs = RoutinesScreen.readJobsFromDisk(mId);
         refresh();
+        loadJobs();
+    }
+
+    private void loadJobs() {
+        if (!Gateway.get().ready()) return;
+        final String id = mId;
+        a.work(() -> {
+            try {
+                final JSONArray jobs = Hermes.jobs(id);
+                a.ui(() -> {
+                    if (id.equals(mId)) {
+                        mJobs = jobs;
+                        refresh();
+                    }
+                });
+            } catch (Exception ignored) {}
+        });
     }
 
     @Override
@@ -59,7 +82,9 @@ final class AgentScreen extends Screen implements Gateway.Listener {
     private void show(String id) {
         mId = id;
         mTelegram = Agents.telegramLinked(id);
+        mJobs = RoutinesScreen.readJobsFromDisk(id);
         refresh();
+        loadJobs();
     }
 
     void refresh() {
@@ -73,7 +98,7 @@ final class AgentScreen extends Screen implements Gateway.Listener {
         TextView chat = Ui.button(a, "Chat with " + ag.name, true);
         chat.setCompoundDrawablesRelative(iconDrawable(a, "chat", Ui.ON_ACCENT, 18), null, null, null);
         chat.setCompoundDrawablePadding(dp(8));
-        chat.setOnClickListener(v -> a.push(new ChatScreen(a, ag.id, Agents.mainChat(a, ag.id), null)));
+        chat.setOnClickListener(v -> a.openChat(ag.id, Agents.mainChat(a, ag.id)));
         TextView files = Ui.button(a, "Files", false);
         files.setCompoundDrawablesRelative(iconDrawable(a, "folder", Ui.TEXT, 18), null, null, null);
         files.setCompoundDrawablePadding(dp(8));
@@ -94,7 +119,9 @@ final class AgentScreen extends Screen implements Gateway.Listener {
         String model = Agents.model(ag.id);
         String provider = Agents.provider(ag.id);
         LinearLayout brain = group();
-        addToGroup(brain, infoRow("Model", model == null ? "Not set" : model, v -> ModelSetup.show(a, ag, this::refresh)));
+        addToGroup(brain, infoRow("Model", model == null ? "Not set" : model,
+            v -> ModelSetup.pickModel(a, ag, provider, model, false,
+                (p, m) -> ModelSetup.applyAgentDefault(a, ag, p, m, this::refresh))));
         addToGroup(brain, infoRow("Provider", Agents.providerLabel(provider), v -> ModelSetup.show(a, ag, this::refresh)));
         int skills = Agents.skillCount(ag.id);
         addToGroup(brain, infoRow("Skills", skills == 0 ? "Browse & manage" : String.valueOf(skills),
@@ -102,18 +129,19 @@ final class AgentScreen extends Screen implements Gateway.Listener {
         mBody.addView(sectionLabel("BRAIN"));
         addPadded(mBody, brain, 0);
 
+        cronSection(ag);
+
         LinearLayout work = group();
-        int routines = Agents.routineCount(ag.id);
-        addToGroup(work, infoRow("Routines", routines == 0 ? "None" : String.valueOf(routines),
-            v -> a.push(new RoutinesScreen(a, ag.id))));
+        addToGroup(work, infoRow("Artifacts", "Docs, media & outputs",
+            v -> a.push(FilesScreen.artifacts(a, ag.id))));
         addToGroup(work, infoRow("Channels", Agents.telegramLinked(ag.id) ? "Telegram linked" : "Telegram, Discord, Slack…",
             v -> a.push(new ChannelsScreen(a, ag.id))));
-        mBody.addView(sectionLabel("WORK & CHANNELS"));
+        mBody.addView(sectionLabel("LIBRARY & CHANNELS"));
         addPadded(mBody, work, 0);
 
         LinearLayout safety = group();
         addToGroup(safety, infoRow("Approvals", Agents.approvalsLabel(Agents.approvals(ag.id)), v -> approvals(ag)));
-        addToGroup(safety, infoRow("Terminal", ag.cli(), v -> a.openTerminal(ag.cli())));
+        addToGroup(safety, infoRow("Terminal", "Integrated shell", v -> a.openTerminal(null)));
         mBody.addView(sectionLabel("SAFETY"));
         addPadded(mBody, safety, 0);
 
@@ -140,13 +168,13 @@ final class AgentScreen extends Screen implements Gateway.Listener {
 
         LinearLayout row = Ui.row(a);
         row.setGravity(Gravity.CENTER);
-        row.addView(neighbour(all, at - 1));
+        row.addView(neighbour(all, at, -1));
         BotView big = new BotView(a);
         big.set(ag.shape, ag.color);
         LinearLayout.LayoutParams bl = new LinearLayout.LayoutParams(dp(120), dp(120));
         bl.setMargins(dp(18), 0, dp(18), 0);
         row.addView(big, bl);
-        row.addView(neighbour(all, at + 1));
+        row.addView(neighbour(all, at, 1));
         col.addView(row);
 
         if (all.size() > 1) {
@@ -185,14 +213,109 @@ final class AgentScreen extends Screen implements Gateway.Listener {
         return ag.isDefault() ? state + " · the original" : state;
     }
 
-    private View neighbour(final List<Agents.Agent> all, int i) {
+    private void cronSection(final Agents.Agent ag) {
+        LinearLayout head = Ui.row(a);
+        head.setPadding(dp(20), dp(22), dp(16), dp(8));
+        TextView lbl = Ui.text(a, 13, Ui.FAINT, "CRON");
+        lbl.setLetterSpacing(0.08f);
+        head.addView(lbl, Ui.weight());
+        TextView addBtn = Ui.text(a, 12, Ui.TEXT2, "+ New");
+        addBtn.setTypeface(Ui.MEDIUM);
+        addBtn.setPadding(dp(11), dp(5), dp(11), dp(5));
+        addBtn.setBackground(Ui.ripple(a, Ui.SURFACE, 12, Ui.BORDER));
+        addBtn.setOnClickListener(v -> RoutinesScreen.openJobEditor(a, ag.id, null, () -> {
+            mJobs = RoutinesScreen.readJobsFromDisk(ag.id);
+            refresh();
+            loadJobs();
+        }));
+        head.addView(addBtn);
+        mBody.addView(head, Ui.match());
+
+        LinearLayout cron = group();
+        int total = mJobs == null ? 0 : mJobs.length();
+        int runs = RoutinesScreen.runOutputCount(ag.id);
+        if (total == 0) {
+            addToGroup(cron, infoRow("No cron jobs yet", runs > 0 ? runs + " past runs" : "Schedule a task",
+                v -> RoutinesScreen.openJobEditor(a, ag.id, null, () -> {
+                    mJobs = RoutinesScreen.readJobsFromDisk(ag.id);
+                    refresh();
+                    loadJobs();
+                })));
+            if (runs > 0) {
+                addToGroup(cron, infoRow("Run history", runs == 1 ? "1 output" : runs + " outputs",
+                    v -> a.push(new RoutinesScreen(a, ag.id))));
+            }
+        } else {
+            int shown = Math.min(5, total);
+            for (int i = 0; i < shown; i++) {
+                final JSONObject j = mJobs.optJSONObject(i);
+                if (j == null) continue;
+                final String jid = j.optString("id", j.optString("job_id"));
+                final String name = j.optString("name", jid);
+                final boolean paused = "paused".equals(j.optString("state")) || !j.optBoolean("enabled", true);
+                String sched = j.optString("schedule_display", "");
+                if (sched.isEmpty() && j.opt("schedule") instanceof String) sched = j.optString("schedule");
+                String last = j.optString("last_status", "");
+                String sub = sched + (paused ? " · paused" : "");
+                if (!last.isEmpty() && !"null".equals(last)) sub += " · last " + last;
+
+                LinearLayout row = Ui.row(a);
+                row.setPadding(dp(20), dp(12), dp(16), dp(12));
+                row.setMinimumHeight(dp(56));
+                row.setBackground(Ui.press(a));
+                LinearLayout text = Ui.column(a);
+                text.addView(Ui.text(a, 15, paused ? Ui.MUTED : Ui.TEXT, name));
+                TextView s = Ui.text(a, 12.5f, Ui.MUTED, sub);
+                s.setSingleLine(true);
+                s.setEllipsize(TextUtils.TruncateAt.END);
+                text.addView(s);
+                Ui.margins(s, 0, dp(2), dp(8), 0);
+                row.addView(text, Ui.weight());
+                row.addView(Ui.text(a, 12, paused ? Ui.FAINT : Ui.GREEN, paused ? "Paused" : "Active"));
+                View chev = icon(a, "chevron", Ui.FAINT, 16);
+                row.addView(chev);
+                Ui.margins(chev, dp(8), 0, 0, 0);
+                row.setOnClickListener(v -> RoutinesScreen.openJobActions(a, ag.id, j, () -> {
+                    mJobs = RoutinesScreen.readJobsFromDisk(ag.id);
+                    refresh();
+                    loadJobs();
+                }));
+                addToGroup(cron, row);
+            }
+            String footerVal = total + (total == 1 ? " job" : " jobs")
+                + (runs > 0 ? " · " + runs + (runs == 1 ? " run" : " runs") : "");
+            addToGroup(cron, infoRow("All cron jobs & run history", footerVal,
+                v -> a.push(new RoutinesScreen(a, ag.id))));
+        }
+        addPadded(mBody, cron, 0);
+    }
+
+    private View neighbour(final List<Agents.Agent> all, int at, int delta) {
         FrameLayout f = new FrameLayout(a);
         int s = dp(48);
         if (all.size() < 2) {
             f.setLayoutParams(new LinearLayout.LayoutParams(s, s));
             return f;
         }
-        final Agents.Agent n = all.get((i + all.size()) % all.size());
+        if (all.size() == 2) {
+            int otherIdx = at == 0 ? 1 : 0;
+            boolean showHere = (at == 0 && delta > 0) || (at == 1 && delta < 0);
+            if (!showHere) {
+                f.setLayoutParams(new LinearLayout.LayoutParams(s, s));
+                return f;
+            }
+            final Agents.Agent n = all.get(otherIdx);
+            BotView b = new BotView(a);
+            b.set(n.shape, n.color);
+            b.setHops(false);
+            b.setAlpha(0.45f);
+            f.addView(b, new FrameLayout.LayoutParams(s, s));
+            f.setContentDescription(n.name);
+            f.setOnClickListener(v -> show(n.id));
+            f.setLayoutParams(new LinearLayout.LayoutParams(s, s));
+            return f;
+        }
+        final Agents.Agent n = all.get((at + delta + all.size()) % all.size());
         BotView b = new BotView(a);
         b.set(n.shape, n.color);
         b.setHops(false);
@@ -270,7 +393,7 @@ final class AgentScreen extends Screen implements Gateway.Listener {
         final Dialog[] d = new Dialog[1];
         Sheets.sheetRow(body, "Rename", null, false, false, v -> { d[0].dismiss(); rename(ag); });
         Sheets.sheetRow(body, "Change look", "Shape and colour", false, false, v -> { d[0].dismiss(); a.push(new CreateScreen(a, ag.id)); });
-        Sheets.sheetRow(body, "Open in the terminal", ag.cli(), false, false, v -> { d[0].dismiss(); a.openTerminal(ag.cli()); });
+        Sheets.sheetRow(body, "Open in the terminal", "Integrated shell", false, false, v -> { d[0].dismiss(); a.openTerminal(null); });
         if (!ag.isDefault()) Sheets.sheetRow(body, "Delete " + ag.name, null, false, true, v -> { d[0].dismiss(); delete(ag); });
         d[0] = Sheets.sheet(body);
         d[0].show();
@@ -291,14 +414,14 @@ final class AgentScreen extends Screen implements Gateway.Listener {
 
     private void delete(final Agents.Agent ag) {
         Sheets.panel(a, "Delete " + ag.name + "?",
-            "Its soul, memory, chats and routines go with it. Hermes and the other agents stay.", null,
+            "Its soul, memory, chats and cron jobs go with it. Hermes and the other agents stay.", null,
             "Delete", () -> {
                 a.toast("Deleting " + ag.name);
                 a.work(() -> {
                     final String err = Agents.delete(a, ag.id);
                     a.ui(() -> {
                         if (err != null) { a.toast(err); return; }
-                        a.popTo(HomeScreen.class);
+                        a.goHome();
                     });
                 });
             }, null, null).show();

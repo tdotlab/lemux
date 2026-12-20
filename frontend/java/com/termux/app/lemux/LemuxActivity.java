@@ -159,8 +159,22 @@ public abstract class LemuxActivity extends androidx.appcompat.app.AppCompatActi
     }
 
     void goHome() {
-        setRoot(new HomeScreen(this));
+        String homeId = Agents.homeAgent(this);
+        setRoot(new ChatScreen(this, homeId, Agents.mainChat(this, homeId), null));
         Gateway.get().ensure(this, false);
+    }
+
+    /** Switches to the requested agent/session cleanly without stacking duplicate ChatScreens. */
+    void openChat(String agentId, String session) {
+        String targetAgent = agentId == null ? Agents.homeAgent(this) : agentId;
+        String targetSession = session == null ? Agents.mainChat(this, targetAgent) : session;
+        if (!mStack.isEmpty() && mStack.get(0) instanceof ChatScreen) {
+            while (mStack.size() > 1) pop();
+            ((ChatScreen) mStack.get(0)).switchAgent(targetAgent, targetSession);
+        } else {
+            setRoot(new ChatScreen(this, targetAgent, targetSession, null));
+        }
+        showTab(false);
     }
 
     boolean started() { return mStarted; }
@@ -211,7 +225,7 @@ public abstract class LemuxActivity extends androidx.appcompat.app.AppCompatActi
         if (requestCode != Dictation.REQ_MIC) return;
         Composer c = composer();
         if (grantResults.length > 0 && grantResults[0] == PackageManager.PERMISSION_GRANTED) {
-            if (c != null) c.mDictation.startDictation();
+            if (c != null) c.startDictation();
         } else {
             toast("Dictation needs the microphone permission");
         }
@@ -246,9 +260,9 @@ public abstract class LemuxActivity extends androidx.appcompat.app.AppCompatActi
         v.setVisibility(View.VISIBLE);
         mScreens.addView(v, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         if (under != null && BotView.motion(this)) {
-            v.setAlpha(0f);
-            v.setTranslationX(dp(28));
-            v.animate().alpha(1f).translationX(0f).setDuration(190)
+            v.setAlpha(1f);
+            v.setTranslationX(dp(24));
+            v.animate().translationX(0f).setDuration(160)
                 .withEndAction(() -> { if (top() != under && under.built()) under.view().setVisibility(View.GONE); })
                 .start();
         } else if (under != null) {
@@ -292,7 +306,7 @@ public abstract class LemuxActivity extends androidx.appcompat.app.AppCompatActi
 
     // ------------------------------------------------------------------ the terminal tab
 
-    boolean onTerminal() { return mOnTerminal; }
+    protected boolean onTerminal() { return mOnTerminal; }
 
     protected final void showChatTab() { if (mOnTerminal) showTab(false); }
 

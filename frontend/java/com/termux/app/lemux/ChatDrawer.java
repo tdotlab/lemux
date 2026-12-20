@@ -26,7 +26,7 @@ import java.util.List;
 import java.util.Locale;
 
 /** Left slide-in drawer for a chat: switch agents, jump to the agent's primary chat,
- *  quick surfaces (Profile, Files, Routines, Terminal), and searchable side chats. */
+ *  quick surfaces (Profile, Files, Artifacts, Terminal), and searchable side chats. */
 final class ChatDrawer {
 
     interface Host {
@@ -102,14 +102,12 @@ final class ChatDrawer {
         hs.addView(agentsRow);
         top.addView(hs, Ui.weight());
 
-        View homeBtn = Screen.iconButton(a, "down", false, v -> {
+        View settingsBtn = Screen.iconButton(a, "sliders", false, v -> {
             d[0].dismiss();
-            if (a.top() instanceof HomeScreen) return;
-            a.setRoot(new HomeScreen(a));
+            a.push(new SettingsScreen(a));
         });
-        homeBtn.setContentDescription("All agents");
-        homeBtn.setRotation(90f);
-        top.addView(homeBtn);
+        settingsBtn.setContentDescription("Settings");
+        top.addView(settingsBtn);
         root.addView(top, Ui.match());
 
         View div = new View(a);
@@ -123,6 +121,23 @@ final class ChatDrawer {
         scroll.addView(body, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         root.addView(scroll, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
 
+        final String homeId = Agents.homeAgent(a);
+        final boolean isHomeAgent = agentId.equals(homeId);
+        if (!isHomeAgent) {
+            final Agents.Agent homeAgent = Agents.get(a, homeId);
+            LinearLayout goHomeRow = Ui.row(a);
+            goHomeRow.setPadding(Ui.dp(a, 12), Ui.dp(a, 9), Ui.dp(a, 12), Ui.dp(a, 9));
+            goHomeRow.setBackground(Ui.ripple(a, Ui.SURFACE, 12, Ui.BORDER));
+            goHomeRow.addView(Screen.icon(a, "back", Ui.TEXT2, 15));
+            TextView gh = Ui.text(a, 13, Ui.TEXT, "Back to Home · " + homeAgent.name);
+            gh.setTypeface(Ui.MEDIUM);
+            goHomeRow.addView(gh, Ui.weight());
+            Ui.margins(gh, dp(a, 6), 0, 0, 0);
+            goHomeRow.setOnClickListener(v -> { d[0].dismiss(); host.openPrimary(homeId); });
+            body.addView(goHomeRow, Ui.match());
+            Ui.margins(goHomeRow, 0, 0, 0, Ui.dp(a, 10));
+        }
+
         // Primary conversation card.
         LinearLayout primary = Ui.row(a);
         primary.setPadding(Ui.dp(a, 12), Ui.dp(a, 12), Ui.dp(a, 14), Ui.dp(a, 12));
@@ -134,13 +149,23 @@ final class ChatDrawer {
         pBot.setHops(false);
         primary.addView(pBot, new LinearLayout.LayoutParams(Ui.dp(a, 34), Ui.dp(a, 34)));
         LinearLayout pCol = Ui.column(a);
+        LinearLayout pTitleRow = Ui.row(a);
         TextView pTitle = Ui.semi(a, 15, Ui.TEXT, "Chat with " + currentAgent.name);
         pTitle.setSingleLine(true);
         pTitle.setEllipsize(TextUtils.TruncateAt.END);
-        pCol.addView(pTitle);
+        pTitleRow.addView(pTitle, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        if (isHomeAgent) {
+            TextView homeTag = Ui.text(a, 10, Ui.FAINT, "HOME");
+            homeTag.setLetterSpacing(0.08f);
+            homeTag.setPadding(Ui.dp(a, 6), Ui.dp(a, 2), Ui.dp(a, 6), Ui.dp(a, 2));
+            homeTag.setBackground(Ui.round(a, Ui.BG, 6, Ui.BORDER));
+            pTitleRow.addView(homeTag);
+            Ui.margins(homeTag, Ui.dp(a, 8), 0, 0, 0);
+        }
+        pCol.addView(pTitleRow);
         boolean mainLive = Runs.isRunning(agentId, mainId);
         TextView pSub = Ui.text(a, 12, mainLive ? currentAgent.color : Ui.MUTED,
-            mainLive ? "Working right now…" : "Ongoing thread · memory & routines");
+            mainLive ? "Working right now…" : "Main chat · ongoing memory");
         pSub.setSingleLine(true);
         pCol.addView(pSub);
         Ui.margins(pSub, 0, Ui.dp(a, 2), 0, 0);
@@ -160,7 +185,7 @@ final class ChatDrawer {
             new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         quick.addView(quickTile(a, "folder", "Files", v -> { d[0].dismiss(); a.push(new FilesScreen(a, agentId)); }),
             gapParams(a));
-        quick.addView(quickTile(a, "clock", "Routines", v -> { d[0].dismiss(); a.push(new RoutinesScreen(a, agentId)); }),
+        quick.addView(quickTile(a, "file", "Artifacts", v -> { d[0].dismiss(); a.push(FilesScreen.artifacts(a, agentId)); }),
             gapParams(a));
         quick.addView(quickTile(a, "terminal", "Terminal", v -> { d[0].dismiss(); a.openTerminal(null); }),
             gapParams(a));
@@ -196,7 +221,7 @@ final class ChatDrawer {
 
         final LinearLayout list = Ui.column(a);
         final String[] filter = {""};
-        if (sides.size() > 4) {
+        if (sides.size() > 3) {
             EditText search = Sheets.field(a, "Search side chats", false);
             search.setTextSize(14);
             search.setPadding(Ui.dp(a, 12), Ui.dp(a, 9), Ui.dp(a, 12), Ui.dp(a, 9));
@@ -370,6 +395,8 @@ final class ChatDrawer {
         for (String k : set) if (k.startsWith(p)) return true;
         return false;
     }
+
+    private static int dp(LemuxActivity a, float v) { return Ui.dp(a, v); }
 
     private static double active(JSONObject s) {
         double t = s.optDouble("last_active", 0);

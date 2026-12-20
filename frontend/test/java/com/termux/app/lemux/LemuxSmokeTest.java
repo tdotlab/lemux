@@ -73,6 +73,8 @@ public class LemuxSmokeTest {
     private final java.util.List<ServerSocket> mServers = new java.util.ArrayList<>();
     /** "METHOD /path?query body" for every call the fakes answered, oldest first. */
     private final java.util.List<String> mCalls = java.util.Collections.synchronizedList(new java.util.ArrayList<>());
+    /** Last Authorization header seen per path. */
+    private final java.util.Map<String, String> mAuthHeaders = java.util.Collections.synchronizedMap(new java.util.HashMap<>());
     private final File mPrefix = new File(Lemux.prefix());
     private final File mHome = new File(Lemux.home());
 
@@ -104,14 +106,18 @@ public class LemuxSmokeTest {
                     int q = path.indexOf('?');
                     if (q >= 0) path = path.substring(0, q);
                     int length = 0;
+                    String authHeader = null;
                     while ((line = in.readLine()) != null && !line.isEmpty()) {
-                        if (line.toLowerCase(java.util.Locale.ROOT).startsWith("content-length:")) length = Integer.parseInt(line.substring(15).trim());
+                        String low = line.toLowerCase(java.util.Locale.ROOT);
+                        if (low.startsWith("content-length:")) length = Integer.parseInt(line.substring(15).trim());
+                        else if (low.startsWith("authorization:")) authHeader = line.substring(14).trim();
                     }
                     char[] buf = new char[length];
                     int got = 0;
                     while (got < length) { int n = in.read(buf, got, length - got); if (n < 0) break; got += n; }
                     String reqBody = new String(buf, 0, got);
                     mCalls.add(method + " " + full + (reqBody.isEmpty() ? "" : " " + reqBody));
+                    if (authHeader != null) mAuthHeaders.put(path, authHeader);
                     byte[] b = (port == Backend.PORT ? backend(method, path) : body(path)).getBytes(StandardCharsets.UTF_8);
                     OutputStream o = s.getOutputStream();
                     o.write(("HTTP/1.0 200 OK\r\nContent-Type: application/json\r\nContent-Length: " + b.length
@@ -131,6 +137,10 @@ public class LemuxSmokeTest {
         if (path.equals("/health")) return "{\"status\":\"ok\"}";
         if (path.endsWith("/messages")) return "{\"data\":[{\"role\":\"user\",\"content\":\"hi\",\"timestamp\":1766100000},{\"role\":\"assistant\",\"content\":\"hello\",\"timestamp\":1766100002}]}";
         if (path.endsWith("/api/jobs")) return "{\"jobs\":[{\"id\":\"j1\",\"name\":\"Morning brief\",\"schedule_display\":\"0 8 * * *\",\"enabled\":true,\"state\":\"active\"}]}";
+        if (path.endsWith("/api/model/options")) return "{\"providers\":["
+            + "{\"slug\":\"openai-codex\",\"name\":\"ChatGPT\",\"authenticated\":true,\"is_current\":true,"
+            + "\"models\":[\"gpt-6.2-sol\",\"gpt-6.2-astra\",\"gpt-6.2-astra\",{\"id\":\"gpt-6.1-terra\"}]},"
+            + "{\"slug\":\"anthropic\",\"name\":\"Anthropic\",\"authenticated\":true,\"models\":[\"claude-opus-5-5\"]}]}";
         if (path.endsWith("/api/sessions")) return "{\"data\":["
             + "{\"id\":\"lemux-main\",\"title\":null,\"last_active\":" + (System.currentTimeMillis() / 1000 - 30) + "},"
             + "{\"id\":\"s2\",\"title\":\"Groceries\",\"preview\":\"eggs\",\"started_at\":1766000000,\"source\":\"telegram\"},"
@@ -202,7 +212,7 @@ public class LemuxSmokeTest {
         ActivityController<TestActivity> c = Robolectric.buildActivity(TestActivity.class).setup();
         idle(4000);
         TestActivity a = c.get();
-        Assert.assertTrue("top is " + a.top(), a.top() instanceof HomeScreen);
+        Assert.assertTrue("top is " + a.top(), a.top() instanceof ChatScreen);
         // The round trip from the recording: terminal tab, back to chats, app to background and back.
         a.openTerminal(null);
         idle(200);
@@ -212,7 +222,7 @@ public class LemuxSmokeTest {
         idle(200);
         c.restart().start().resume();
         idle(2000);
-        Assert.assertTrue(a.top() instanceof HomeScreen);
+        Assert.assertTrue(a.top() instanceof ChatScreen);
         c.pause().stop().destroy();
     }
 
@@ -227,7 +237,7 @@ public class LemuxSmokeTest {
         signedIn();
         a.onBackPressed();
         idle(3000);
-        Assert.assertTrue("top is " + a.top(), a.top() instanceof HomeScreen);
+        Assert.assertTrue("top is " + a.top(), a.top() instanceof ChatScreen);
         c.pause().stop().destroy();
     }
 
@@ -258,7 +268,7 @@ public class LemuxSmokeTest {
         click(models.getWindow().getDecorView(), "gpt-6.1-terra");
         idle(3000);
         Assert.assertTrue(mCalls.toString(), called("POST /api/model/set {\"scope\":\"main\",\"provider\":\"openai-codex\",\"model\":\"gpt-6.1-terra\"}"));
-        Assert.assertTrue("top is " + a.top(), a.top() instanceof HomeScreen);
+        Assert.assertTrue("top is " + a.top(), a.top() instanceof ChatScreen);
         Assert.assertFalse("went to the terminal", a.onTerminal());
         c.pause().stop().destroy();
     }
@@ -282,7 +292,7 @@ public class LemuxSmokeTest {
         click(models.getWindow().getDecorView(), "claude-opus-5-5");
         idle(3000);
         Assert.assertTrue(mCalls.toString(), called("POST /api/model/set {\"scope\":\"main\",\"provider\":\"anthropic\",\"model\":\"claude-opus-5-5\"}"));
-        Assert.assertTrue("top is " + a.top(), a.top() instanceof HomeScreen);
+        Assert.assertTrue("top is " + a.top(), a.top() instanceof ChatScreen);
         c.pause().stop().destroy();
     }
 
@@ -294,14 +304,14 @@ public class LemuxSmokeTest {
         idle(2000);
         TestActivity a = c.get();
         ChatScreen chat = new ChatScreen(a, Agents.DEFAULT, Agents.mainChat(a, Agents.DEFAULT), null);
-        a.push(chat);
+        a.setRoot(chat);
         idle(1000);
         android.view.View decor = a.getWindow().getDecorView();
         decor.measure(
             android.view.View.MeasureSpec.makeMeasureSpec(1080, android.view.View.MeasureSpec.EXACTLY),
             android.view.View.MeasureSpec.makeMeasureSpec(2340, android.view.View.MeasureSpec.EXACTLY));
         decor.layout(0, 0, 1080, 2340);
-        androidx.recyclerview.widget.RecyclerView rv = findType(decor, androidx.recyclerview.widget.RecyclerView.class);
+        androidx.recyclerview.widget.RecyclerView rv = findType(chat.view(), androidx.recyclerview.widget.RecyclerView.class);
         Assert.assertNotNull("chat RecyclerView missing", rv);
         Assert.assertTrue("RecyclerView crushed to " + rv.getHeight() + "px", rv.getHeight() > 1000);
         android.view.View comp = chat.composer().mView;
@@ -350,7 +360,107 @@ public class LemuxSmokeTest {
         Assert.assertTrue(Lemux.settleTelemetry(Agents.config(Agents.DEFAULT), true, false));
         Lemux.healInstalled(c.get());
         Assert.assertTrue(Lemux.telemetryEnabled(Agents.config(Agents.DEFAULT)));
+        Assert.assertTrue("missing .hushlogin", new File(mHome, ".hushlogin").isFile());
         c.pause().stop().destroy();
+    }
+
+    /** Regression guard for the 0.4.0 Bob "Invalid gateway API key" bug. */
+    @Test
+    public void secondaryProfileGetsOwnApiKeyAndAuthHeader() throws Exception {
+        signedIn();
+        File bobDir = new File(mHome, ".hermes/profiles/bob");
+        Assert.assertTrue(bobDir.mkdirs());
+        write(new File(bobDir, ".env"), "# cloned without API_SERVER_KEY\n");
+        Assert.assertTrue(Lemux.ensureApiConfig());
+        String defaultKey = Lemux.apiKey(Agents.DEFAULT);
+        String bobKey = Lemux.apiKey("bob");
+        Assert.assertNotNull(defaultKey);
+        Assert.assertNotNull(bobKey);
+        Assert.assertTrue("bob key too short: " + bobKey, bobKey.length() >= 32);
+        Assert.assertNotEquals("bob should have its own key", defaultKey, bobKey);
+        Hermes.sessions("bob", 10);
+        Assert.assertEquals("Bearer " + bobKey, mAuthHeaders.get("/p/bob/api/sessions"));
+    }
+
+    /** Regression guard for the 0.4.0 camera "The camera cannot write here" bug. */
+    @Test
+    public void cameraFileUriResolvesThroughFileProvider() {
+        ActivityController<TestActivity> c = Robolectric.buildActivity(TestActivity.class).setup();
+        File photo = Files.newCameraFile();
+        android.net.Uri uri = Files.uri(c.get(), photo);
+        Assert.assertNotNull(uri);
+        Assert.assertEquals("content", uri.getScheme());
+        Assert.assertTrue("unexpected authority: " + uri.getAuthority(), uri.getAuthority().endsWith(".fileprovider"));
+        c.pause().stop().destroy();
+    }
+
+    /** Grouped model picker deduplicates duplicate model entries and shows provider sections. */
+    @Test
+    public void modelPickerGroupsAndDeduplicates() throws Exception {
+        signedIn();
+        ActivityController<TestActivity> c = Robolectric.buildActivity(TestActivity.class).setup();
+        idle(2000);
+        TestActivity a = c.get();
+        Agents.Agent ag = Agents.get(a, Agents.DEFAULT);
+        ModelSetup.pickModel(a, ag, "openai-codex", "gpt-6.1-terra", true, null);
+        android.app.Dialog sheet = waitForDialog("Switch model", 6000);
+        android.view.View root = sheet.getWindow().getDecorView();
+        Assert.assertNotNull(find(root, "CHATGPT"));
+        Assert.assertNotNull(find(root, "ANTHROPIC"));
+        Assert.assertEquals("gpt-6.2-astra should appear once", 1, countText(root, "gpt-6.2-astra"));
+        sheet.dismiss();
+        c.pause().stop().destroy();
+    }
+
+    /** System files keeps Hermes's 3 identity files (no AGENTS.md), expands dropdowns, and renders Artifacts. */
+    @Test
+    public void filesScreenDropdownsAndArtifacts() throws Exception {
+        signedIn();
+        write(new File(mHome, "notes/report.md"), "# Report\n");
+        ActivityController<TestActivity> c = Robolectric.buildActivity(TestActivity.class).setup();
+        idle(1500);
+        TestActivity a = c.get();
+        FilesScreen fs = new FilesScreen(a, Agents.DEFAULT);
+        a.push(fs);
+        idle(300);
+        android.view.View decor = a.getWindow().getDecorView();
+        Assert.assertNotNull(find(decor, "SOUL.md"));
+        Assert.assertNotNull(find(decor, "MEMORY.md"));
+        Assert.assertNotNull(find(decor, "USER.md"));
+        Assert.assertNull("should not inject AGENTS.md", find(decor, "AGENTS.md"));
+        click(decor, "Workspace (~)");
+        idle(200);
+        Assert.assertNotNull("dropdown should reveal notes folder", find(decor, "notes"));
+        a.push(FilesScreen.artifacts(a, Agents.DEFAULT));
+        idle(300);
+        Assert.assertNotNull("Artifacts should list report.md", find(a.getWindow().getDecorView(), "report.md"));
+        c.pause().stop().destroy();
+    }
+
+    /** Cron jobs are visible and manageable directly from the agent's profile. */
+    @Test
+    public void agentProfileShowsCronInline() throws Exception {
+        signedIn();
+        write(Agents.jobs(Agents.DEFAULT), "{\"jobs\":[{\"id\":\"j1\",\"name\":\"Morning brief\",\"schedule_display\":\"0 8 * * *\",\"enabled\":true,\"state\":\"active\"}]}");
+        ActivityController<TestActivity> c = Robolectric.buildActivity(TestActivity.class).setup();
+        idle(1500);
+        TestActivity a = c.get();
+        a.push(new AgentScreen(a, Agents.DEFAULT));
+        idle(500);
+        android.view.View decor = a.getWindow().getDecorView();
+        Assert.assertNotNull("CRON section missing", find(decor, "CRON"));
+        Assert.assertNotNull("cron job missing inline", find(decor, "Morning brief"));
+        c.pause().stop().destroy();
+    }
+
+    private static int countText(android.view.View v, String text) {
+        int count = 0;
+        if (v instanceof android.widget.TextView && text.contentEquals(((android.widget.TextView) v).getText())) count++;
+        if (v instanceof android.view.ViewGroup) {
+            android.view.ViewGroup g = (android.view.ViewGroup) v;
+            for (int i = 0; i < g.getChildCount(); i++) count += countText(g.getChildAt(i), text);
+        }
+        return count;
     }
 
     private static <T extends android.view.View> T findType(android.view.View v, Class<T> cls) {

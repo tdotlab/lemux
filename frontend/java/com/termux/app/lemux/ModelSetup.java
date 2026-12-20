@@ -55,6 +55,187 @@ final class ModelSetup {
         else pick(a, agent, p, done);
     }
 
+    /** Quick callback when the user picks a model in the grouped picker sheet. */
+    interface ModelPicked { void picked(String provider, String model); }
+
+    /** Short display label for the composer pill: strips a leading vendor prefix if present. */
+    static String shortModelName(String model) {
+        if (model == null) return "";
+        String m = model.trim();
+        int slash = m.indexOf('/');
+        return slash >= 0 && slash + 1 < m.length() ? m.substring(slash + 1) : m;
+    }
+
+    private static final class ProviderModels {
+        final String slug, name;
+        final List<String> models;
+        ProviderModels(String slug, String name, List<String> models) {
+            this.slug = slug; this.name = name; this.models = models;
+        }
+    }
+
+    /** Grouped model picker sheet (models grouped by configured provider, deduplicated, current
+     *  model checked). Uses the fast gateway endpoint first, falling back to `hermes serve`. */
+    static void pickModel(final LemuxActivity a, final Agents.Agent agent,
+                          final String currentProvider, final String currentModel,
+                          final boolean perChat, final ModelPicked onPicked) {
+        final Busy b = new Busy(a, "Models", "Loading available models…", null);
+        a.work(() -> {
+            JSONArray rows = null;
+            if (Gateway.get().ready()) {
+                try {
+                    rows = Hermes.modelOptions(agent.id).optJSONArray("providers");
+                } catch (Exception ignored) {}
+            }
+            if (rows == null) {
+                try {
+                    Backend.ensure(a);
+                    rows = Backend.get("/api/model/options", agent.id).optJSONArray("providers");
+                } catch (Exception ignored) {}
+            }
+            final List<ProviderModels> groups = groupConfiguredModels(rows, currentProvider, currentModel);
+            a.ui(() -> {
+                b.close();
+                showGroupedModelSheet(a, agent, groups, currentProvider, currentModel, perChat, onPicked);
+            });
+        });
+    }
+
+    private static List<ProviderModels> groupConfiguredModels(JSONArray rows, String currentProvider, String currentModel) {
+        List<ProviderModels> out = new ArrayList<>();
+        Set<String> seenSlugs = new LinkedHashSet<>();
+        if (rows != null) {
+            for (int i = 0; i < rows.length(); i++) {
+                JSONObject row = rows.optJSONObject(i);
+                if (row == null) continue;
+                String slug = row.optString("slug", "").trim();
+                if (slug.isEmpty() || !seenSlugs.add(slug.toLowerCase(java.util.Locale.US))) continue;
+                boolean isCurrent = row.optBoolean("is_current", false)
+                    || (currentProvider != null && currentProvider.equalsIgnoreCase(slug));
+                boolean authed = row.has("authenticated") ? row.optBoolean("authenticated", false) : true;
+                List<String> ids = new ArrayList<>();
+                addIds(ids, row.optJSONArray("models"));
+                if (!authed && !isCurrent) continue;
+                if (ids.isEmpty() && isCurrent && currentModel != null && !currentModel.trim().isEmpty()) {
+                    ids.add(currentModel.trim());
+                }
+                if (ids.isEmpty()) continue;
+                String label = row.optString("name", "").trim();
+                if (label.isEmpty()) label = Agents.providerLabel(slug);
+                out.add(new ProviderModels(slug, label, ids));
+            }
+        }
+        // Ensure the currently active model is always visible and checkable even if offline.
+        if (currentModel != null && !currentModel.trim().isEmpty()) {
+            String cur = currentModel.trim();
+            boolean found = false;
+            for (ProviderModels pm : out) {
+                for (String m : pm.models) {
+                    if (m.equalsIgnoreCase(cur)) { found = true; break; }
+                }
+                if (found) break;
+            }
+            if (!found) {
+                String pSlug = currentProvider == null || currentProvider.trim().isEmpty() ? "current" : currentProvider.trim();
+                String pLabel = Agents.providerLabel(pSlug);
+                List<String> single = new ArrayList<>();
+                single.add(cur);
+                out.add(0, new ProviderModels(pSlug, pLabel, single));
+            }
+        }
+        return out;
+    }
+
+    private static void showGroupedModelSheet(final LemuxActivity a, final Agents.Agent agent,
+                                              final List<ProviderModels> groups,
+                                              final String currentProvider, final String currentModel,
+                                              final boolean perChat, final ModelPicked onPicked) {
+        LinearLayout body = Sheets.sheetBody(a, "Switch model",
+            perChat ? agent.name + " · this chat" : agent.name + " · default model");
+        final Dialog[] d = new Dialog[1];
+
+        int totalModels = 0;
+        for (ProviderModels pm : groups) totalModels += pm.models.size();
+
+        final LinearLayout list = Ui.column(a);
+        if (totalModels > 8) {
+            android.widget.EditText filter = Sheets.field(a, "Filter models…", false);
+            filter.setTextSize(14);
+            filter.setPadding(Ui.dp(a, 12), Ui.dp(a, 9), Ui.dp(a, 12), Ui.dp(a, 9));
+            LinearLayout.LayoutParams flp = Ui.match();
+            flp.setMargins(Ui.dp(a, 20), 0, Ui.dp(a, 20), Ui.dp(a, 6));
+            body.addView(filter, flp);
+            filter.addTextChangedListener(new android.text.TextWatcher() {
+                @Override public void beforeTextChanged(CharSequence s, int st, int c, int af) {}
+                @Override public void onTextChanged(CharSequence s, int st, int b, int c) {}
+                @Override public void afterTextChanged(android.text.Editable s) {
+                    renderGroupedModels(a, agent, list, groups, currentProvider, currentModel,
+                        s.toString().trim().toLowerCase(java.util.Locale.ROOT), d, onPicked);
+                }
+            });
+        }
+
+        renderGroupedModels(a, agent, list, groups, currentProvider, currentModel, "", d, onPicked);
+
+        Sheets.sheetSection(list, "PROVIDERS");
+        Sheets.sheetRow(list, "Add or manage providers", "Sign in or paste an API key", false, false, v -> {
+            d[0].dismiss();
+            show(a, agent, () -> {
+                if (onPicked != null) {
+                    String np = Agents.provider(agent.id), nm = Agents.model(agent.id);
+                    if (nm != null && !nm.isEmpty()) onPicked.picked(np, nm);
+                }
+            });
+        });
+
+        MaxHeightScroll scroll = new MaxHeightScroll(a, 0.72f);
+        scroll.addView(list);
+        body.addView(scroll, Ui.match());
+        d[0] = Sheets.sheet(body);
+        d[0].show();
+    }
+
+    private static void renderGroupedModels(final LemuxActivity a, final Agents.Agent agent, LinearLayout list,
+                                            List<ProviderModels> groups, String currentProvider, String currentModel,
+                                            String query, final Dialog[] d, final ModelPicked onPicked) {
+        list.removeAllViews();
+        int shown = 0;
+        for (final ProviderModels pm : groups) {
+            List<String> matches = new ArrayList<>();
+            for (String m : pm.models) {
+                if (query.isEmpty()
+                    || m.toLowerCase(java.util.Locale.ROOT).contains(query)
+                    || pm.name.toLowerCase(java.util.Locale.ROOT).contains(query)) {
+                    matches.add(m);
+                }
+            }
+            if (matches.isEmpty()) continue;
+            Sheets.sheetSection(list, pm.name.toUpperCase(java.util.Locale.US));
+            for (final String m : matches) {
+                boolean selected = currentModel != null && m.equalsIgnoreCase(currentModel.trim())
+                    && (currentProvider == null || currentProvider.isEmpty() || currentProvider.equalsIgnoreCase(pm.slug)
+                        || "current".equals(pm.slug));
+                Sheets.sheetRow(list, m, null, selected, false, v -> {
+                    d[0].dismiss();
+                    if (onPicked != null) onPicked.picked(pm.slug, m);
+                });
+                shown++;
+            }
+        }
+        if (shown == 0) {
+            TextView empty = Ui.text(a, 13.5f, Ui.MUTED,
+                groups.isEmpty() ? "No providers configured yet." : "No models match \"" + query + "\".");
+            empty.setPadding(Ui.dp(a, 20), Ui.dp(a, 10), Ui.dp(a, 20), Ui.dp(a, 10));
+            list.addView(empty);
+        }
+    }
+
+    /** Persists a provider/model choice as the agent's default in config.yaml. */
+    static void applyAgentDefault(final LemuxActivity a, final Agents.Agent agent,
+                                  final String provider, final String model, final Runnable done) {
+        apply(a, agent, provider, model, false, null, null, false, done);
+    }
+
     /** Starts Hermes's backend early so the sign-in sheet doesn't wait on it. */
     static void prewarm(final LemuxActivity a) {
         if (!Lemux.installed()) return;
@@ -419,8 +600,24 @@ final class ModelSetup {
                     }
                 } catch (Exception ignored) {}
             }
-            if (ids.isEmpty() && curated != null) for (String m : curated) ids.add(m);
-            if (recommended != null && !recommended.isEmpty()) { ids.remove(recommended); ids.add(0, recommended); }
+            if (ids.isEmpty() && curated != null) {
+                Set<String> seen = new LinkedHashSet<>();
+                for (String m : curated) {
+                    if (m == null) continue;
+                    String t = m.trim();
+                    if (!t.isEmpty() && seen.add(t.toLowerCase(java.util.Locale.US))) ids.add(t);
+                }
+            }
+            if (recommended != null) {
+                String recTrim = recommended.trim();
+                if (!recTrim.isEmpty()) {
+                    for (int i = ids.size() - 1; i >= 0; i--) {
+                        if (ids.get(i).equalsIgnoreCase(recTrim)) ids.remove(i);
+                    }
+                    ids.add(0, recTrim);
+                    recommended = recTrim;
+                }
+            }
             final String rec = recommended;
             a.ui(() -> {
                 b.close();
@@ -511,10 +708,14 @@ final class ModelSetup {
 
     private static void addIds(List<String> out, JSONArray models) {
         if (models == null) return;
+        Set<String> seen = new LinkedHashSet<>();
+        for (String existing : out) seen.add(existing.trim().toLowerCase(java.util.Locale.US));
         for (int i = 0; i < models.length(); i++) {
             Object o = models.opt(i);
             String id = o instanceof JSONObject ? ((JSONObject) o).optString("id", ((JSONObject) o).optString("name")) : String.valueOf(o);
-            if (id != null && !id.isEmpty() && !"null".equals(id) && !out.contains(id)) out.add(id);
+            if (id == null) continue;
+            id = id.trim();
+            if (!id.isEmpty() && !"null".equals(id) && seen.add(id.toLowerCase(java.util.Locale.US))) out.add(id);
         }
     }
 

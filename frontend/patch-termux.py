@@ -153,9 +153,11 @@ sub("""        Logger.logVerbose(LOG_TAG, "onResume");
         if (mLmxServicePending) lmxBindService();
 """)
 
-# 3. One bootstrap run, shared with the chat.
+# 3. One bootstrap run, shared with the chat, and no eager Terminal 1 before the user opens Terminal.
 sub("TermuxInstaller.setupBootstrapIfNeeded(TermuxActivity.this, () -> {",
     "ensureBootstrap(() -> {")
+sub("                    if (mTermuxService == null) return; // Activity might have been destroyed.",
+    "                    if (mTermuxService == null || !onTerminal()) return; // Lemux: wait until Terminal opens")
 
 # 4. Back is handled by the chat: drawers, then terminal -> chat, then home.
 sub("""    @SuppressLint("RtlHardcoded")
@@ -405,15 +407,36 @@ HOOKS = r'''
         });
     }
 
-    /** A new session that runs one command, for the steps only a terminal can do (sign-ins). */
+    /** Reattaches to an existing session when command is empty; otherwise switches to a matching
+     *  named session or creates one session to run the command. */
     @Override
     protected void runInTerminal(final String command) {
         ensureBootstrap(() -> {
             if (mTermuxService == null) return;
-            try { mTermuxTerminalSessionActivityClient.addNewSession(false, null); }
+            if (command == null || command.isEmpty()) {
+                if (mTermuxService.isTermuxSessionsEmpty()) {
+                    try { mTermuxTerminalSessionActivityClient.addNewSession(false, null); }
+                    catch (WindowManager.BadTokenException ignored) {}
+                } else if (getCurrentSession() == null) {
+                    switchTerminalSession(0);
+                }
+                return;
+            }
+            int n = mTermuxService.getTermuxSessionsSize();
+            for (int i = 0; i < n; i++) {
+                TerminalSession existing = lmxSession(i);
+                if (existing != null && existing.isRunning() && command.equals(existing.mSessionName)) {
+                    mTermuxTerminalSessionActivityClient.setCurrentSession(existing);
+                    return;
+                }
+            }
+            try { mTermuxTerminalSessionActivityClient.addNewSession(false, command); }
             catch (WindowManager.BadTokenException e) { return; }
             final TerminalSession s = getCurrentSession();
-            if (s != null && command != null && !command.isEmpty()) s.write(command + "\r");
+            if (s != null) {
+                s.mSessionName = command;
+                s.write(command + "\r");
+            }
         });
     }
 
@@ -421,7 +444,11 @@ HOOKS = r'''
     protected void onTerminalTabShown(boolean shown) {
         if (mTerminalView == null) return;
         if (shown) {
-            if (mTermuxService != null && mTermuxService.isTermuxSessionsEmpty()) newTerminalSession();
+            if (mTermuxService != null && mTermuxService.isTermuxSessionsEmpty()) {
+                newTerminalSession();
+            } else if (mTermuxService != null && getCurrentSession() == null) {
+                switchTerminalSession(0);
+            }
             // Termux's focus listener shows the keyboard.
             mTerminalView.requestFocus();
         } else {

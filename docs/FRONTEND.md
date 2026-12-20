@@ -17,7 +17,7 @@ FileProvider (`<pkg>.fileprovider`, `res/xml/lmxlab_file_paths.xml`) for opening
 and camera capture.
 
 `LemuxActivity` keeps a stack of `Screen`s: Welcome (first run: installs the Hermes that ships in the APK, then provider setup),
-Home (agent cards with primary chat previews and recent side chats), Chat (primary and side chats with a left `ChatDrawer`, mid-turn steering, slash commands, expandable tool output), Agent (one agent's page: SOUL/MEMORY/USER cards, model, approvals, skills, routines, channels), Create (new agent or edit its name and look), Files (`System`, interactive `Browse` explorer with secret guard, and `By month`), FileEdit (with Share), Channels (native messaging gateway setup via `Backend`), Skills (`Installed` toggles + Skills Hub `Discover`), Routines (create/edit/run/pause/delete + recent run outputs), and Settings (including native terminal text size, keep-screen-on, in-app Hermes updates, and telemetry switch). `Ui`, `Sheets` and `Screen` hold the shared look; `BotView`/`Shapes` draw the animated bots (Motion switch in Settings, and off when the system animator scale is 0).
+Chat (the Home root screen for the chosen Home agent's main chat, with a left `ChatDrawer` holding side chats, agent switcher, and quick surfaces; tappable header sheet to switch agents or change Home; compact composer model pill opening a grouped per-chat model picker; mid-turn steering, slash commands, expandable tool output), Agent (one agent's page: SOUL/MEMORY/USER cards, model/provider, skills, inline `Cron`, `Artifacts`, channels, approvals), Create (new agent or edit its name and look), Files (`System` with expandable folder dropdowns, `Browse` explorer with secret guard, and `Artifacts` library), FileEdit (with Share), Channels (native messaging gateway setup via `Backend`), Skills (`Installed` toggles + Skills Hub `Discover`), Routines (`Cron` full manager + run outputs), and Settings (Home agent, default model, providers, native terminal controls, in-app Hermes updates, and telemetry switch). `HomeScreen` stays in place for shared chat title/rename/delete helpers. `Ui`, `Sheets` and `Screen` hold the shared look; `BotView`/`Shapes` draw the animated bots (Motion switch in Settings, and off when the system animator scale is 0).
 
 All stock Termux `SettingsActivity` entry points are patched to open Lemux's `SettingsScreen` instead.
 
@@ -25,9 +25,9 @@ All stock Termux `SettingsActivity` entry points are patched to open Lemux's `Se
 
 Hermes's own API server, not the CLI. `Lemux.ensureApiConfig` writes `API_SERVER_ENABLED`,
 `API_SERVER_HOST=127.0.0.1`, `API_SERVER_PORT=8652`, `GATEWAY_MULTIPLEX_PROFILES=true` and a random `API_SERVER_KEY` (kept if
-already 32+ characters) into `~/.hermes/.env`, and `Gateway` starts it with
+already 32+ characters) into `~/.hermes/.env`, and provisions a distinct `API_SERVER_KEY` in each named profile's `.env` (`ensureProfileApiKey`). `Gateway` starts it with
 `hermes gateway ensure`. Hermit uses 8642 and its own prefix, so both apps run at once.
-`Hermes` is the HTTP client (Bearer key); other agents are Hermes profiles reached under
+`Hermes` is the HTTP client (per-profile Bearer key via `Lemux.apiKey(profile)`); other agents are Hermes profiles reached under
 `/p/<profile>/`. Chat streams (SSE) live in `Runs`, not in screens, because Hermes treats a
 dropped connection as an interrupt: leaving a chat must not stop its turn.
 
