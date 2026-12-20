@@ -77,7 +77,7 @@ final class SettingsScreen extends Screen implements Gateway.Listener {
         String model = Agents.model(Agents.DEFAULT);
         addToGroup(hermes, infoRow("Hermes's model", model == null ? "Not set" : model,
             v -> ModelSetup.show(a, hermesAgent, this::refresh)));
-        addToGroup(hermes, infoRow("Every model Hermes knows", "In the terminal", v -> a.openTerminal("hermes model")));
+        addToGroup(hermes, infoRow("Every provider Hermes knows", null, v -> ModelSetup.everything(a, hermesAgent, this::refresh)));
         mBody.addView(sectionLabel("HERMES"));
         addPadded(mBody, hermes, 0);
 

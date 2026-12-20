@@ -225,7 +225,8 @@ final class Agents {
         Provider(String id, String label, String hint, String env, String... models) {
             this.id = id; this.label = label; this.hint = hint; this.env = env; this.models = models;
         }
-        boolean terminal() { return env == null; }
+        /** Sign in with an account (OAuth) rather than paste a key. */
+        boolean signIn() { return env == null && !"custom".equals(id); }
     }
 
     static final Provider[] PROVIDERS = {

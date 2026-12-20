@@ -67,7 +67,9 @@ public class LemuxSmokeTest {
         @Override protected void onTerminalTabShown(boolean shown) {}
     }
 
-    private ServerSocket mServer;
+    private final java.util.List<ServerSocket> mServers = new java.util.ArrayList<>();
+    /** "METHOD /path?query body" for every call the fakes answered, oldest first. */
+    private final java.util.List<String> mCalls = java.util.Collections.synchronizedList(new java.util.ArrayList<>());
     private final File mPrefix = new File(Lemux.prefix());
     private final File mHome = new File(Lemux.home());
 
@@ -79,21 +81,35 @@ public class LemuxSmokeTest {
         Assert.assertTrue("can't make " + hermes.getParent(), hermes.getParentFile().mkdirs() || hermes.getParentFile().isDirectory());
         write(hermes, "#!/bin/sh\nexit 0\n");
         Assert.assertTrue(hermes.setExecutable(true));
-        // A tiny HTTP/1.0 server: the test classpath is android.jar, so no com.sun.net.httpserver.
-        mServer = new ServerSocket(Lemux.PORT, 16, InetAddress.getByName("127.0.0.1"));
-        mServer.setReuseAddress(true);
-        final ServerSocket server = mServer;
+        serve(Lemux.PORT);    // the api_server chat goes through
+        serve(Backend.PORT);  // `hermes serve`, which setup goes through
+    }
+
+    /** A tiny HTTP/1.0 server: the test classpath is android.jar, so no com.sun.net.httpserver. */
+    private void serve(final int port) throws Exception {
+        final ServerSocket server = new ServerSocket();
+        server.setReuseAddress(true);
+        server.bind(new java.net.InetSocketAddress(InetAddress.getByName("127.0.0.1"), port), 16);
+        mServers.add(server);
         Thread t = new Thread(() -> {
             while (!server.isClosed()) {
                 try (Socket s = server.accept()) {
                     BufferedReader in = new BufferedReader(new InputStreamReader(s.getInputStream(), StandardCharsets.UTF_8));
                     String line = in.readLine();
                     if (line == null) continue;
-                    String path = line.split(" ")[1];
+                    String method = line.split(" ")[0], full = line.split(" ")[1], path = full;
                     int q = path.indexOf('?');
                     if (q >= 0) path = path.substring(0, q);
-                    while ((line = in.readLine()) != null && !line.isEmpty()) { }
-                    byte[] b = body(path).getBytes(StandardCharsets.UTF_8);
+                    int length = 0;
+                    while ((line = in.readLine()) != null && !line.isEmpty()) {
+                        if (line.toLowerCase(java.util.Locale.ROOT).startsWith("content-length:")) length = Integer.parseInt(line.substring(15).trim());
+                    }
+                    char[] buf = new char[length];
+                    int got = 0;
+                    while (got < length) { int n = in.read(buf, got, length - got); if (n < 0) break; got += n; }
+                    String reqBody = new String(buf, 0, got);
+                    mCalls.add(method + " " + full + (reqBody.isEmpty() ? "" : " " + reqBody));
+                    byte[] b = (port == Backend.PORT ? backend(method, path) : body(path)).getBytes(StandardCharsets.UTF_8);
                     OutputStream o = s.getOutputStream();
                     o.write(("HTTP/1.0 200 OK\r\nContent-Type: application/json\r\nContent-Length: " + b.length
                         + "\r\nConnection: close\r\n\r\n").getBytes(StandardCharsets.UTF_8));
@@ -103,7 +119,7 @@ public class LemuxSmokeTest {
                     // closed or a client went away; keep serving until stop()
                 }
             }
-        }, "fake-hermes");
+        }, "fake-hermes-" + port);
         t.setDaemon(true);
         t.start();
     }
@@ -117,9 +133,25 @@ public class LemuxSmokeTest {
         return "{}";
     }
 
+    /** The slice of `hermes serve` (hermes_cli/web_routers) that setup uses, answering the happy path. */
+    private static String backend(String method, String path) {
+        if (path.equals("/api/status")) return "{\"version\":\"0.23.6\"}";
+        if (path.equals("/api/model/info")) return "{\"provider\":\"\",\"model\":\"\"}";
+        if (path.equals("/api/providers/oauth/openai-codex/start")) return "{\"session_id\":\"sid1\",\"flow\":\"device_code\","
+            + "\"user_code\":\"ABCD-1234\",\"verification_url\":\"https://auth.example/device\",\"expires_in\":900,\"poll_interval\":5}";
+        if (path.startsWith("/api/providers/oauth/openai-codex/poll/")) return "{\"session_id\":\"sid1\",\"status\":\"approved\",\"account_email\":\"t@example.com\"}";
+        if (path.equals("/api/model/recommended-default")) return "{\"model\":\"gpt-6.1-terra\"}";
+        if (path.equals("/api/model/options")) return "{\"providers\":[{\"slug\":\"openai-codex\",\"name\":\"ChatGPT\","
+            + "\"models\":[\"gpt-6.2-sol\",{\"id\":\"gpt-6.1-terra\"}]},{\"slug\":\"anthropic\",\"models\":[\"claude-opus-5-5\"]}]}";
+        if (path.equals("/api/providers/validate")) return "{\"ok\":true,\"reachable\":true,\"message\":\"ok\"}";
+        if (path.equals("/api/env") && method.equals("PUT")) return "{\"ok\":true}";
+        if (path.equals("/api/model/set")) return "{\"ok\":true}";
+        return "{}";
+    }
+
     @After
     public void stop() throws Exception {
-        if (mServer != null) mServer.close();
+        for (ServerSocket s : mServers) s.close();
     }
 
     /** Taylor's state after `hermes model` with a ChatGPT sign-in: auth.json and a model block. */
@@ -200,6 +232,98 @@ public class LemuxSmokeTest {
         Assert.assertTrue(c.get().top() instanceof CrashScreen);
         Crash.clear(c.get());
         c.pause().stop().destroy();
+    }
+
+    /** First run, ChatGPT: device-code sign-in and model pick through `hermes serve`, no terminal. */
+    @Test
+    public void chatGptSignInIsNative() throws Exception {
+        ActivityController<TestActivity> c = Robolectric.buildActivity(TestActivity.class).setup();
+        idle(300);
+        TestActivity a = c.get();
+        Assert.assertTrue(a.top() instanceof WelcomeScreen);
+        click(a.getWindow().getDecorView(), "ChatGPT subscription");
+        android.app.Dialog models = waitForDialog("Pick a model", 8000);
+        Assert.assertTrue(called("POST /api/providers/oauth/openai-codex/start {}"));
+        Assert.assertTrue(called("GET /api/providers/oauth/openai-codex/poll/sid1?wait=20"));
+        Assert.assertNotNull("recommended model first", find(models.getWindow().getDecorView(), "Recommended"));
+        click(models.getWindow().getDecorView(), "gpt-6.1-terra");
+        idle(3000);
+        Assert.assertTrue(mCalls.toString(), called("POST /api/model/set {\"scope\":\"main\",\"provider\":\"openai-codex\",\"model\":\"gpt-6.1-terra\"}"));
+        Assert.assertTrue("top is " + a.top(), a.top() instanceof HomeScreen);
+        Assert.assertFalse("went to the terminal", a.onTerminal());
+        c.pause().stop().destroy();
+    }
+
+    /** API key: Hermes checks it, saves it with its own writer, then the model list comes from Hermes. */
+    @Test
+    public void apiKeyIsCheckedAndSaved() throws Exception {
+        ActivityController<TestActivity> c = Robolectric.buildActivity(TestActivity.class).setup();
+        idle(300);
+        TestActivity a = c.get();
+        click(a.getWindow().getDecorView(), "Anthropic");
+        idle(200);
+        android.app.Dialog keyPanel = org.robolectric.shadows.ShadowDialog.getLatestDialog();
+        android.widget.EditText f = editText(keyPanel.getWindow().getDecorView());
+        Assert.assertNotNull(f);
+        f.setText("sk-ant-test");
+        click(keyPanel.getWindow().getDecorView(), "Next");
+        android.app.Dialog models = waitForDialog("Pick a model", 8000);
+        Assert.assertTrue(mCalls.toString(), called("POST /api/providers/validate {\"key\":\"ANTHROPIC_API_KEY\",\"value\":\"sk-ant-test\"}"));
+        Assert.assertTrue(mCalls.toString(), called("PUT /api/env {\"key\":\"ANTHROPIC_API_KEY\",\"value\":\"sk-ant-test\",\"provider_setup\":true}"));
+        click(models.getWindow().getDecorView(), "claude-opus-5-5");
+        idle(3000);
+        Assert.assertTrue(mCalls.toString(), called("POST /api/model/set {\"scope\":\"main\",\"provider\":\"anthropic\",\"model\":\"claude-opus-5-5\"}"));
+        Assert.assertTrue("top is " + a.top(), a.top() instanceof HomeScreen);
+        c.pause().stop().destroy();
+    }
+
+    private boolean called(String call) {
+        synchronized (mCalls) { return mCalls.contains(call); }
+    }
+
+    private static android.app.Dialog waitForDialog(String text, long ms) {
+        long end = System.currentTimeMillis() + ms;
+        while (System.currentTimeMillis() < end) {
+            idle(100);
+            android.app.Dialog d = org.robolectric.shadows.ShadowDialog.getLatestDialog();
+            if (d != null && d.isShowing() && find(d.getWindow().getDecorView(), text) != null) return d;
+        }
+        Assert.fail("no dialog showing \"" + text + "\"");
+        return null;
+    }
+
+    private static android.widget.TextView find(android.view.View v, String text) {
+        if (v instanceof android.widget.TextView && text.contentEquals(((android.widget.TextView) v).getText())) return (android.widget.TextView) v;
+        if (v instanceof android.view.ViewGroup) {
+            android.view.ViewGroup g = (android.view.ViewGroup) v;
+            for (int i = 0; i < g.getChildCount(); i++) {
+                android.widget.TextView t = find(g.getChildAt(i), text);
+                if (t != null) return t;
+            }
+        }
+        return null;
+    }
+
+    private static android.widget.EditText editText(android.view.View v) {
+        if (v instanceof android.widget.EditText) return (android.widget.EditText) v;
+        if (v instanceof android.view.ViewGroup) {
+            android.view.ViewGroup g = (android.view.ViewGroup) v;
+            for (int i = 0; i < g.getChildCount(); i++) {
+                android.widget.EditText t = editText(g.getChildAt(i));
+                if (t != null) return t;
+            }
+        }
+        return null;
+    }
+
+    /** Taps the nearest clickable view holding this text, as a finger would. */
+    private static void click(android.view.View root, String text) {
+        android.view.View v = find(root, text);
+        Assert.assertNotNull("nothing says \"" + text + "\"", v);
+        while (v != null && !v.hasOnClickListeners()) v = v.getParent() instanceof android.view.View ? (android.view.View) v.getParent() : null;
+        Assert.assertNotNull("\"" + text + "\" isn't clickable", v);
+        v.performClick();
+        idle(100);
     }
 
     private static void write(File f, String s) throws Exception {

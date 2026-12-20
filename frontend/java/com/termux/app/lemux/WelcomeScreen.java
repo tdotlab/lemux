@@ -16,7 +16,7 @@ final class WelcomeScreen extends Screen {
     private LinearLayout mBody;
     private TextView mTitle, mText, mLog;
     private ScrollView mLogScroll;
-    private boolean mInstalling, mWentToTerminal;
+    private boolean mInstalling, mAutoStarted;
 
     WelcomeScreen(LemuxActivity a, int state) {
         super(a);
@@ -64,7 +64,6 @@ final class WelcomeScreen extends Screen {
         if (mState == INSTALL && !mInstalling && Lemux.installed()) { a.route(); return; }
         // Signed in some other way (the terminal tab, a restored ~/.hermes): skip the picker.
         if (mState == PROVIDER && Agents.configured(a)) { a.goHome(); return; }
-        if (mState == PROVIDER && mWentToTerminal) render();
     }
 
     private void render() {
@@ -113,12 +112,20 @@ final class WelcomeScreen extends Screen {
             return;
         }
         boolean failed = mLog.length() > 0;
+        if (!failed && !mAutoStarted && a.started()) {
+            // Nothing to ask: Hermes is the point of the app. Start straight away.
+            mAutoStarted = true;
+            mBody.post(this::install);
+            return;
+        }
         TextView go = Ui.button(a, failed ? "Try again" : "Install Hermes", true);
         go.setOnClickListener(v -> install());
         addButton(go, 16);
-        TextView term = Ui.button(a, "Do it in the terminal", false);
-        term.setOnClickListener(v -> a.openTerminal("get-hermes"));
-        addButton(term, 10);
+        if (failed) {
+            TextView term = Ui.button(a, "Open the terminal", false);
+            term.setOnClickListener(v -> a.openTerminal("get-hermes"));
+            addButton(term, 10);
+        }
     }
 
     private void addButton(TextView b, int topDp) {
@@ -160,21 +167,7 @@ final class WelcomeScreen extends Screen {
 
     private void renderProviders() {
         final Agents.Agent hermes = Agents.get(a, Agents.DEFAULT);
-        if (mWentToTerminal) {
-            LinearLayout done = Ui.column(a);
-            done.setBackground(Ui.round(a, Ui.SURFACE, 18, Ui.BORDER));
-            done.setPadding(dp(18), dp(16), dp(18), dp(16));
-            done.addView(Ui.semi(a, 15, Ui.TEXT, "Finished in the terminal?"));
-            TextView t = Ui.text(a, 14, Ui.MUTED, "If Hermes said it's signed in, carry on.");
-            done.addView(t);
-            Ui.margins(t, 0, dp(4), 0, dp(12));
-            TextView c = Ui.button(a, "Continue", true);
-            c.setGravity(Gravity.CENTER);
-            c.setOnClickListener(v -> { Agents.setConfigured(a); a.goHome(); });
-            done.addView(c, new LinearLayout.LayoutParams(MATCH, WRAP));
-            mBody.addView(done, new LinearLayout.LayoutParams(MATCH, WRAP));
-            Ui.margins(done, 0, 0, 0, dp(18));
-        }
+        ModelSetup.prewarm(a);
         LinearLayout list = group();
         for (final Agents.Provider p : Agents.PROVIDERS) {
             LinearLayout row = Ui.row(a);
@@ -186,18 +179,24 @@ final class WelcomeScreen extends Screen {
             texts.addView(h);
             Ui.margins(h, 0, dp(2), 0, 0);
             row.addView(texts, Ui.weight());
-            row.addView(icon(a, p.terminal() ? "terminal" : "chevron", Ui.FAINT, 18));
+            row.addView(icon(a, "chevron", Ui.FAINT, 18));
             row.setBackground(Ui.press(a));
-            row.setOnClickListener(v -> {
-                if (p.terminal()) {
-                    mWentToTerminal = true;
-                    a.openTerminal("hermes model");
-                } else {
-                    ModelSetup.pick(a, hermes, p, () -> a.goHome());
-                }
-            });
+            row.setOnClickListener(v -> ModelSetup.choose(a, hermes, p, a::goHome));
             addToGroup(list, row);
         }
+        LinearLayout all = Ui.row(a);
+        all.setPadding(dp(18), dp(14), dp(14), dp(14));
+        all.setMinimumHeight(dp(64));
+        LinearLayout allTexts = Ui.column(a);
+        allTexts.addView(Ui.semi(a, 15, Ui.TEXT, "Something else"));
+        TextView allHint = Ui.text(a, 13, Ui.MUTED, "Every provider Hermes knows");
+        allTexts.addView(allHint);
+        Ui.margins(allHint, 0, dp(2), 0, 0);
+        all.addView(allTexts, Ui.weight());
+        all.addView(icon(a, "chevron", Ui.FAINT, 18));
+        all.setBackground(Ui.press(a));
+        all.setOnClickListener(v -> ModelSetup.everything(a, hermes, a::goHome));
+        addToGroup(list, all);
         mBody.addView(list, new LinearLayout.LayoutParams(MATCH, WRAP));
         TextView foot = Ui.text(a, 13, Ui.FAINT, "You can add more providers later in settings.");
         foot.setGravity(Gravity.CENTER);
