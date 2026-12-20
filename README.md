@@ -12,14 +12,15 @@ No Lemux APK yet. What exists:
 Hermes one command away. It has a different package and name from Lemux on purpose, so it
 stays installed when the real app arrives. `.github/workflows/apk.yml` builds it (arm64) from
 Tenrex's published bootstrap; on first launch it offers to install Hermes (`get-hermes`,
-about 200 MB). The whole path, bootstrap to a running `hermes`, passes in emulation. Not yet
-tried on a phone.
+about 200 MB). The whole path, bootstrap to a running `hermes`, passes in emulation, and on
+2026-12-20 the first build (`hermit-0.1.0`) passed on a real arm64 phone: Hermes 0.23.6
+canary started in the app and answered a chat turn through the Nous provider.
 
 **Hermes under any app package**: Nous's official aarch64 Termux build installs through apt,
 retargeted on the fly, and completes a real agent turn with a terminal tool call (emulated).
 Details and caveats in [docs/HERMES-ON-TERMUX.md](docs/HERMES-ON-TERMUX.md).
 
-Next: Hermit on a phone, then Lemux proper (`com.lmxlab`, its own UI).
+Next: tool calls on the phone (terminal, Node, ffmpeg), then Lemux proper (`com.lmxlab`, its own UI).
 
 ## Layout
 

@@ -3,7 +3,7 @@
 What we know about running Nous Research's Hermes Agent natively in a Termux-style
 prefix, and how Lemux gets it under `com.lmxlab`. Checked 2026-12-19 against Hermes
 `0.23.6~canary.20261204T064749Z` in an emulated arm64 prefix (see "Testing without a
-phone"). Nothing here has run on a real phone yet.
+phone"). First real-phone pass 2026-12-20, below.
 
 ## Upstream state
 
@@ -102,8 +102,16 @@ in `config.yaml` fix that. `hermes -z` also gives up on the gateway's websocket 
 (`open_timeout` in `hermes_cli/gateway_client.py`, not configurable); `hermes-agent --query`
 runs in-process and avoids it. With both raised, `hermes -z ... --yolo` passed too.
 
+## On a real phone
+
+2026-12-20: Hermit 0.1.0 (`com.hermit`) on an arm64 phone. Hermes
+`0.23.6+canary.20261204T064749Z` started its interactive CLI in the app, with the Nous
+provider and `solar-mini-4-5:free`, and answered a chat turn in 5.5 s. No gateway watchdog
+or websocket timeouts showed up. Source: a screenshot from Taylor. Not yet exercised there:
+tool calls (terminal, code execution, browser), the bundled Node and ffmpeg.
+
 ## Still unknown
 
-Gateway start time and watchdog behaviour on a real phone. Whether the bundled Node and
+Whether the bundled Node and
 ffmpeg run under Android's seccomp and W^X rules (they run under qemu, which is more
 forgiving). What happens on the first canary or stable update after 2026-12-04.
