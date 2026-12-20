@@ -78,8 +78,10 @@ final class WelcomeScreen extends Screen {
                 mBody.addView(sp, lp);
                 break;
             case INSTALL:
-                mTitle.setText("Let's get Hermes");
-                mText.setText("Lemux downloads Hermes and its packages into this app. A few minutes on Wi-Fi.");
+                mTitle.setText("Setting up Hermes");
+                mText.setText(Lemux.bundled(a)
+                    ? "Unpacking Hermes, which came inside the app. About a minute, no download."
+                    : "Downloading Hermes into this app. A few minutes on Wi-Fi.");
                 renderInstall();
                 break;
             default:
@@ -105,7 +107,7 @@ final class WelcomeScreen extends Screen {
             mBody.addView(mLogScroll, new LinearLayout.LayoutParams(MATCH, dp(240)));
         }
         if (mInstalling) {
-            TextView t = Ui.text(a, 14, Ui.MUTED, "Installing. You can leave the app; it keeps going.");
+            TextView t = Ui.text(a, 14, Ui.MUTED, "You can leave the app; it keeps going.");
             t.setGravity(Gravity.CENTER);
             mBody.addView(t);
             Ui.margins(t, 0, dp(16), 0, 0);
@@ -140,7 +142,11 @@ final class WelcomeScreen extends Screen {
         mLog.setText("");
         render();
         a.work(() -> {
-            int code = Lemux.run(a, "DEBIAN_FRONTEND=noninteractive get-hermes </dev/null", this::appendLog, 45 * 60_000);
+            // The APK carries Hermes; get-hermes (Nous's apt repo) is the fallback for builds that don't.
+            int first = Lemux.installBundled(a, this::appendLog);
+            if (first != 0 && first != -2) appendLog("Trying the download instead.");
+            final int code = first == 0 ? 0
+                    : Lemux.run(a, "DEBIAN_FRONTEND=noninteractive get-hermes </dev/null", this::appendLog, 45 * 60_000);
             a.ui(() -> {
                 mInstalling = false;
                 if (code == 0 && Lemux.installed()) { a.route(); return; }

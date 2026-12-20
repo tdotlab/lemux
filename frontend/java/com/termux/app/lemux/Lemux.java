@@ -99,6 +99,50 @@ final class Lemux {
         }
     }
 
+    /** The Hermes .deb the APK carries (assets/, retargeted to this package by the APK workflow). */
+    static final String BUNDLED_DEB = "hermes-agent.deb";
+
+    static boolean bundled(Context ctx) {
+        try (java.io.InputStream in = ctx.getAssets().open(BUNDLED_DEB)) { return true; } catch (Exception e) { return false; }
+    }
+
+    /** Installs the Hermes the APK carries: copy the .deb out of the APK, dpkg -i, delete the copy.
+     *  No network. Returns dpkg's exit code, or -2 when this APK carries no Hermes (use get-hermes). */
+    static int installBundled(Context ctx, Lines out) {
+        if (!bundled(ctx)) return -2;
+        File tmp = new File(prefix() + "/tmp/lemux-" + BUNDLED_DEB);
+        //noinspection ResultOfMethodCallIgnored
+        tmp.getParentFile().mkdirs();
+        if (out != null) out.line("Unpacking Hermes from the app.");
+        try (java.io.InputStream in = ctx.getAssets().open(BUNDLED_DEB);
+             java.io.OutputStream o = new java.io.FileOutputStream(tmp)) {
+            byte[] buf = new byte[1 << 16];
+            long total = 0, shown = 0;
+            int n;
+            while ((n = in.read(buf)) > 0) {
+                o.write(buf, 0, n);
+                total += n;
+                if (out != null && total - shown >= 50L << 20) { shown = total; out.line("  " + (total >> 20) + " MB"); }
+            }
+        } catch (Exception e) {
+            //noinspection ResultOfMethodCallIgnored
+            tmp.delete();
+            if (out != null) out.line("Couldn't copy Hermes out of the app: " + e.getMessage());
+            return -1;
+        }
+        String script = "set -e\n"
+            + "dpkg -i " + q(tmp.getAbsolutePath()) + "\n"
+            + "rm -f " + q(tmp.getAbsolutePath()) + "\n"
+            + "mkdir -p \"$PREFIX/var/lib/lmxlab\" && touch \"$PREFIX/var/lib/lmxlab/get-hermes.done\"\n"
+            // Telegram's packages come from PyPI, so this one needs the network; it can finish later.
+            + "if command -v hermes-extra >/dev/null; then mkdir -p \"$PREFIX/var/log\"; "
+            + "nohup hermes-extra telegram >\"$PREFIX/var/log/lemux-hermes-extra.log\" 2>&1 </dev/null & fi\n";
+        int code = run(ctx, script, out, 20 * 60_000);
+        //noinspection ResultOfMethodCallIgnored
+        tmp.delete();
+        return code;
+    }
+
     /** Output collected into a string, for short commands. */
     static String capture(Context ctx, String script, long timeoutMs) {
         final StringBuilder sb = new StringBuilder();

@@ -4,7 +4,7 @@
 # launcher icon from RES. With FRONT set (Lemux) it also adds the native chat from frontend/.
 # arm64 only: Nous publishes Hermes for aarch64 Termux alone.
 #
-#   PKG=com.lmxlab NAME=Lemux LAB_VERSION=0.2.0 BOOTSTRAP=... RES=... FRONT=... bash build-app.sh
+#   PKG=com.lmxlab NAME=Lemux LAB_VERSION=0.3.0 BOOTSTRAP=... RES=... FRONT=... [HERMES_DEB=...] bash build-app.sh
 set -euo pipefail
 
 PKG=${PKG:-com.hermit}
@@ -83,6 +83,14 @@ sed -i "s/manifestPlaceholders.TERMUX_APP_NAME = \"Termux\"/manifestPlaceholders
 sed -i "s/TERMUX_APP_NAME = \"Termux\";/TERMUX_APP_NAME = \"$NAME\";/" \
     termux-shared/src/main/java/com/$LEAF/shared/termux/TermuxConstants.java
 
+# Lemux: Hermes itself, installed from the APK on first launch (Lemux.installBundled). Stored,
+# not deflated: it's already xz inside, and stored assets stream without inflating.
+if [ -n "${HERMES_DEB:-}" ]; then
+    mkdir -p app/src/main/assets
+    cp "$HERMES_DEB" app/src/main/assets/hermes-agent.deb
+    printf '\nandroid { androidResources { noCompress "deb" } }\n' >> app/build.gradle
+fi
+
 # Embed our bootstrap instead of downloading upstream's com.termux ones.
 cp "$BOOTSTRAP" "app/src/main/cpp/bootstrap-$ARCH.zip"
 sum=$(sha256sum "$BOOTSTRAP" | cut -d' ' -f1)
@@ -114,4 +122,19 @@ if open(bootstrap, "rb").read() not in zipfile.ZipFile(apk).read(lib):
     sys.exit("APK does not contain " + bootstrap)
 print("bootstrap embedded:", bootstrap)
 PY
+if [ -n "${HERMES_DEB:-}" ]; then
+    python3 - app/build/outputs/apk/debug/*"$ABI".apk "$HERMES_DEB" <<'PY'
+import hashlib, sys, zipfile
+apk, deb = sys.argv[1:]
+z = zipfile.ZipFile(apk)
+info = z.getinfo("assets/hermes-agent.deb")
+if info.compress_type != zipfile.ZIP_STORED:
+    sys.exit("assets/hermes-agent.deb is compressed")
+want = hashlib.sha256(open(deb, "rb").read()).hexdigest()
+got = hashlib.sha256(z.read(info)).hexdigest()
+if want != got:
+    sys.exit("assets/hermes-agent.deb differs from " + deb)
+print("hermes embedded:", info.file_size, "bytes, sha256", got)
+PY
+fi
 ls -l app/build/outputs/apk/debug/

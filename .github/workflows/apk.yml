@@ -35,9 +35,9 @@ jobs:
         run: |
           envfile=${ENVFILE:-apk/lemux.env}
           case "$envfile" in apk/*.env) ;; *) echo "::error::env must be apk/*.env"; exit 1 ;; esac
-          RES_DIR=apk/res FRONT_DIR=
+          RES_DIR=apk/res FRONT_DIR= HERMES_DEB_URL= HERMES_DEB_SHA256=
           set -a; . "$envfile"; set +a
-          for v in PKG NAME LAB_VERSION BOOTSTRAP_TAG BOOTSTRAP_SHA256 BOOTSTRAP_PKG DROP_PACKAGES RES_DIR FRONT_DIR; do
+          for v in PKG NAME LAB_VERSION BOOTSTRAP_TAG BOOTSTRAP_SHA256 BOOTSTRAP_PKG DROP_PACKAGES RES_DIR FRONT_DIR HERMES_DEB_URL HERMES_DEB_SHA256; do
             echo "$v=${!v}" | tee -a "$GITHUB_ENV"
           done
           echo "APK=${NAME,,}-$LAB_VERSION-arm64.apk" | tee -a "$GITHUB_ENV"
@@ -56,6 +56,25 @@ jobs:
           sha256sum bootstrap-aarch64.zip
           unzip -l bootstrap-aarch64.zip | tail -1
 
+      # Lemux carries Hermes in the APK: Nous's .deb, pinned by sha256, retargeted from com.termux
+      # to PKG here so the phone only runs dpkg -i (Lemux.installBundled).
+      - name: Hermes
+        if: env.HERMES_DEB_URL != ''
+        run: |
+          curl -fsSL --retry 4 -o hermes-agent.deb "$HERMES_DEB_URL"
+          echo "$HERMES_DEB_SHA256  hermes-agent.deb" | sha256sum -c
+          sed "s/com\.lmxlab/$PKG/g" prefix/libexec/lmxlab/retarget.py > retarget.py
+          python3 -I retarget.py --deb hermes-agent.deb
+          if dpkg-deb --fsys-tarfile hermes-agent.deb | tar -t | grep -q 'com\.termux/'; then
+            echo "::error::hermes-agent.deb still has com.termux paths"; exit 1
+          fi
+          # retarget.py writes gzip -1 (fast on a phone); back to xz for the APK, 335 MB -> 197 MB.
+          mkdir xzdeb && (cd xzdeb && ar x ../hermes-agent.deb && gunzip -c data.tar.gz | xz -T0 -6 > data.tar.xz \
+            && rm data.tar.gz && ar rc ../hermes-xz.deb debian-binary control.tar.* data.tar.xz)
+          mv hermes-xz.deb hermes-agent.deb && rm -rf xzdeb
+          dpkg-deb -I hermes-agent.deb | sed -n '/Package:/,$p'
+          ls -l hermes-agent.deb
+
       - name: Builder
         run: |
           docker pull -q ghcr.io/termux/package-builder:latest
@@ -68,12 +87,18 @@ jobs:
             docker cp "$FRONT_DIR" apk-builder:/home/builder/lmx-front
             files="$files /home/builder/lmx-front"
           fi
+          if [ -f hermes-agent.deb ]; then
+            docker cp hermes-agent.deb apk-builder:/home/builder/hermes-agent.deb
+            files="$files /home/builder/hermes-agent.deb"
+            rm hermes-agent.deb
+          fi
           docker exec -u root apk-builder chown -R builder:builder $files
 
       - name: APK
         run: |
           front=; [ -n "$FRONT_DIR" ] && front=/home/builder/lmx-front
-          docker exec -e PKG -e NAME -e LAB_VERSION -e FRONT="$front" apk-builder bash /home/builder/build-app.sh
+          deb=; [ -n "$HERMES_DEB_URL" ] && deb=/home/builder/hermes-agent.deb
+          docker exec -e PKG -e NAME -e LAB_VERSION -e FRONT="$front" -e HERMES_DEB="$deb" apk-builder bash /home/builder/build-app.sh
           docker cp "apk-builder:$(docker exec apk-builder bash -c 'ls /home/builder/termux-app/app/build/outputs/apk/debug/*arm64-v8a.apk')" "$APK"
           sha256sum "$APK" | tee SHA256SUMS
           ls -l "$APK"
@@ -95,8 +120,10 @@ jobs:
           if gh release view "$tag" >/dev/null 2>&1; then
             echo "::error::release $tag exists; APKs are never replaced, bump LAB_VERSION"; exit 1
           fi
-          printf '%s %s (%s), arm64. Built by the APK workflow, not tested on a phone.\n\nBootstrap: %s (renamed from %s)\nRun: %s\n\n```\n%s\n```\n' \
-            "$NAME" "$LAB_VERSION" "$PKG" "$BOOTSTRAP_TAG" "$BOOTSTRAP_PKG" \
+          hermes="not bundled (installed from Nous's apt repo on first run)"
+          [ -n "$HERMES_DEB_URL" ] && hermes="bundled: ${HERMES_DEB_URL##*/} (sha256 $HERMES_DEB_SHA256)"
+          printf '%s %s (%s), arm64. Built by the APK workflow, not tested on a phone.\n\nBootstrap: %s (renamed from %s)\nHermes: %s\nRun: %s\n\n```\n%s\n```\n' \
+            "$NAME" "$LAB_VERSION" "$PKG" "$BOOTSTRAP_TAG" "$BOOTSTRAP_PKG" "$hermes" \
             "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" "$(cat SHA256SUMS)" > notes.md
           gh release create "$tag" --prerelease --target "$GITHUB_SHA" --title "$NAME $LAB_VERSION (untested)" \
             --notes-file notes.md "$APK" SHA256SUMS
