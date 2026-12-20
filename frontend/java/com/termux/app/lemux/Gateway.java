@@ -72,7 +72,7 @@ final class Gateway {
         boolean changed = Lemux.ensureApiConfig();
         if (!restart && !changed && Hermes.healthy()) { set(State.READY, ""); return; }
         String cmd;
-        if (restart || changed || Hermes.listening()) {
+        if ((restart || changed) && Hermes.listening()) {
             // Something holds the port with old settings (or the user asked): replace it.
             cmd = "hermes gateway restart --detach -y || hermes gateway ensure --timeout 90";
         } else {
@@ -82,10 +82,10 @@ final class Gateway {
         int code = Lemux.run(app, cmd + " </dev/null", this::log, 150_000);
         log("exit " + code);
         // Ensure returning is not the same as answering: wait for the API itself.
-        for (int i = 0; i < 45; i++) {
+        for (int i = 0; i < 120; i++) {
             if (Hermes.healthy()) { set(State.READY, ""); return; }
             if (i == 0) set(State.STARTING, "Waiting for Hermes to answer");
-            try { Thread.sleep(1000); } catch (InterruptedException e) { break; }
+            try { Thread.sleep(350); } catch (InterruptedException e) { break; }
         }
         String why;
         switch (code) {

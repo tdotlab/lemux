@@ -149,7 +149,11 @@ final class WelcomeScreen extends Screen {
                     : Lemux.run(a, "DEBIAN_FRONTEND=noninteractive get-hermes </dev/null", this::appendLog, 45 * 60_000);
             a.ui(() -> {
                 mInstalling = false;
-                if (code == 0 && Lemux.installed()) { a.route(); return; }
+                if (code == 0 && Lemux.installed()) {
+                    ModelSetup.prewarm(a);
+                    a.route();
+                    return;
+                }
                 appendLogNow(code < 0 ? "Timed out." : "get-hermes exited with " + code + ".");
                 a.toast("Hermes didn't install. The log says why.");
                 render();

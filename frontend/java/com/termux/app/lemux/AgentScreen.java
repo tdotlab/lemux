@@ -9,11 +9,7 @@ import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
 
-import org.json.JSONArray;
-import org.json.JSONObject;
-
 import java.io.File;
-import java.util.ArrayList;
 import java.util.List;
 
 /** One agent's page: its bot, its three files (soul, memory, what it knows about you), and the
@@ -74,7 +70,7 @@ final class AgentScreen extends Screen implements Gateway.Listener {
         mBody.addView(hero(ag), new LinearLayout.LayoutParams(MATCH, WRAP));
 
         LinearLayout buttons = Ui.row(a);
-        TextView chat = Ui.button(a, "Main chat", true);
+        TextView chat = Ui.button(a, "Chat with " + ag.name, true);
         chat.setCompoundDrawablesRelative(iconDrawable(a, "chat", Ui.ON_ACCENT, 18), null, null, null);
         chat.setCompoundDrawablePadding(dp(8));
         chat.setOnClickListener(v -> a.push(new ChatScreen(a, ag.id, Agents.mainChat(a, ag.id), null)));
@@ -101,18 +97,18 @@ final class AgentScreen extends Screen implements Gateway.Listener {
         addToGroup(brain, infoRow("Model", model == null ? "Not set" : model, v -> ModelSetup.show(a, ag, this::refresh)));
         addToGroup(brain, infoRow("Provider", Agents.providerLabel(provider), v -> ModelSetup.show(a, ag, this::refresh)));
         int skills = Agents.skillCount(ag.id);
-        addToGroup(brain, infoRow("Skills", skills == 0 ? "None yet" : String.valueOf(skills), v -> skills(ag)));
+        addToGroup(brain, infoRow("Skills", skills == 0 ? "Browse & manage" : String.valueOf(skills),
+            v -> a.push(new SkillsScreen(a, ag.id))));
         mBody.addView(sectionLabel("BRAIN"));
         addPadded(mBody, brain, 0);
 
         LinearLayout work = group();
         int routines = Agents.routineCount(ag.id);
-        addToGroup(work, infoRow("Routines", routines == 0 ? "None" : String.valueOf(routines), v -> routines(ag)));
-        addToGroup(work, infoRow("Telegram", Agents.telegramLinked(ag.id) ? "Linked" : "Not linked", v -> {
-            a.toast("Hermes asks for the bot token in the terminal");
-            a.openTerminal(ag.cli() + " gateway setup");
-        }));
-        mBody.addView(sectionLabel("WORK"));
+        addToGroup(work, infoRow("Routines", routines == 0 ? "None" : String.valueOf(routines),
+            v -> a.push(new RoutinesScreen(a, ag.id))));
+        addToGroup(work, infoRow("Channels", Agents.telegramLinked(ag.id) ? "Telegram linked" : "Telegram, Discord, Slack…",
+            v -> a.push(new ChannelsScreen(a, ag.id))));
+        mBody.addView(sectionLabel("WORK & CHANNELS"));
         addPadded(mBody, work, 0);
 
         LinearLayout safety = group();
@@ -264,121 +260,6 @@ final class AgentScreen extends Screen implements Gateway.Listener {
         }
         d[0] = Sheets.sheet(body);
         d[0].show();
-    }
-
-    private void skills(final Agents.Agent ag) {
-        final List<File> found = new ArrayList<>();
-        collectSkills(Agents.skills(ag.id), 0, found);
-        LinearLayout body = Sheets.sheetBody(a, ag.name + "'s skills", found.isEmpty()
-            ? "None yet. Ask " + ag.name + " to learn one, or browse them in the terminal." : null);
-        final Dialog[] d = new Dialog[1];
-        ScrollView sv = new MaxHeightScroll(a, dp(420));
-        LinearLayout list = Ui.column(a);
-        sv.addView(list);
-        for (final File s : found) {
-            String hint = Ui.shortPath(s.getParentFile().getParent());
-            Sheets.sheetRow(list, s.getParentFile().getName(), hint, false, false, v -> {
-                d[0].dismiss();
-                a.push(new FileEditScreen(a, ag.id, s, s.getParentFile().getName(),
-                    "The instructions " + ag.name + " follows for this skill.", FileEditScreen.OTHER));
-            });
-        }
-        body.addView(sv, new LinearLayout.LayoutParams(MATCH, WRAP));
-        Sheets.sheetRow(body, "Browse in the terminal", ag.cli() + " skills", false, false, v -> {
-            d[0].dismiss();
-            a.openTerminal(ag.cli() + " skills list");
-        });
-        d[0] = Sheets.sheet(body);
-        d[0].show();
-    }
-
-    private static void collectSkills(File dir, int depth, List<File> out) {
-        File[] kids = dir.listFiles();
-        if (kids == null || depth > 3) return;
-        java.util.Arrays.sort(kids, (x, y) -> x.getName().compareToIgnoreCase(y.getName()));
-        for (File k : kids) {
-            if (!k.isDirectory() || k.getName().startsWith(".")) continue;
-            File md = new File(k, "SKILL.md");
-            if (md.isFile()) out.add(md);
-            else collectSkills(k, depth + 1, out);
-        }
-    }
-
-    private void routines(final Agents.Agent ag) {
-        if (!Gateway.get().ready()) {
-            a.toast("Hermes isn't answering yet");
-            return;
-        }
-        a.work(() -> {
-            JSONArray jobs;
-            String err = null;
-            try { jobs = Hermes.jobs(ag.id); } catch (Exception e) { jobs = new JSONArray(); err = e.getMessage(); }
-            final JSONArray list = jobs;
-            final String error = err;
-            a.ui(() -> showRoutines(ag, list, error));
-        });
-    }
-
-    private void showRoutines(final Agents.Agent ag, JSONArray jobs, String error) {
-        String msg = error != null ? error : jobs.length() == 0
-            ? "Nothing scheduled. Ask " + ag.name + " in a chat, like \"every morning at 8, check the weather\"." : null;
-        LinearLayout body = Sheets.sheetBody(a, "Routines", msg);
-        final Dialog[] d = new Dialog[1];
-        ScrollView sv = new MaxHeightScroll(a, dp(420));
-        LinearLayout list = Ui.column(a);
-        sv.addView(list);
-        for (int i = 0; i < jobs.length(); i++) {
-            final JSONObject j = jobs.optJSONObject(i);
-            if (j == null) continue;
-            final String id = j.optString("id", j.optString("job_id"));
-            final boolean paused = "paused".equals(j.optString("state")) || !j.optBoolean("enabled", true);
-            String schedule = j.optString("schedule_display", "");
-            if (schedule.isEmpty() && j.opt("schedule") instanceof String) schedule = j.optString("schedule");
-            String hint = schedule + (paused ? " · paused" : "");
-            String last = j.optString("last_status", "");
-            if (!last.isEmpty() && !"null".equals(last)) hint += " · last " + last;
-            Sheets.sheetRow(list, j.optString("name", id), hint, false, false, v -> {
-                d[0].dismiss();
-                routine(ag, id, j.optString("name", id), paused);
-            });
-        }
-        body.addView(sv, new LinearLayout.LayoutParams(MATCH, WRAP));
-        Sheets.sheetRow(body, "Open in the terminal", ag.cli() + " cron list", false, false, v -> {
-            d[0].dismiss();
-            a.openTerminal(ag.cli() + " cron list");
-        });
-        d[0] = Sheets.sheet(body);
-        d[0].show();
-    }
-
-    private void routine(final Agents.Agent ag, final String id, String name, boolean paused) {
-        LinearLayout body = Sheets.sheetBody(a, name, null);
-        final Dialog[] d = new Dialog[1];
-        Sheets.sheetRow(body, "Run it now", null, false, false, v -> { d[0].dismiss(); jobAction(ag, id, "run", "Started"); });
-        Sheets.sheetRow(body, paused ? "Resume" : "Pause", null, false, false,
-            v -> { d[0].dismiss(); jobAction(ag, id, paused ? "resume" : "pause", paused ? "Resumed" : "Paused"); });
-        Sheets.sheetRow(body, "Delete", null, false, true, v -> {
-            d[0].dismiss();
-            Sheets.panel(a, "Delete this routine?", "It stops running. The chats it already made stay.", null,
-                "Delete", () -> jobAction(ag, id, null, "Deleted"), null, null).show();
-        });
-        d[0] = Sheets.sheet(body);
-        d[0].show();
-    }
-
-    private void jobAction(final Agents.Agent ag, final String id, final String action, final String done) {
-        a.work(() -> {
-            String err = null;
-            try {
-                if (action == null) Hermes.deleteJob(ag.id, id);
-                else Hermes.jobAction(ag.id, id, action);
-            } catch (Exception e) { err = e.getMessage(); }
-            final String error = err;
-            a.ui(() -> {
-                a.toast(error == null ? done : error);
-                refresh();
-            });
-        });
     }
 
     // ------------------------------------------------------------------ menu, delete

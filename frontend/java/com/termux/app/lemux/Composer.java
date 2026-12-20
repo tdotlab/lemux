@@ -37,14 +37,33 @@ final class Composer {
     interface Host {
         /** A turn is running: send becomes stop when the box is empty. */
         boolean working();
+        /** True when the running turn can accept mid-turn steering. */
+        boolean canSteer();
         void send();
+        void steer();
         void stop();
+        /** A slash command picked from the popup (without args). */
+        void slash(String cmd);
         /** The input or the attachments changed. */
         void changed();
         String hint();
         /** Where "Agent files" looks: the agent's working folder. */
         File agentFolder();
     }
+
+    private static final String[][] SLASH_COMMANDS = {
+        {"/model", "Switch model or provider"},
+        {"/side", "Start a focused side chat"},
+        {"/fork", "Branch this chat into a side chat"},
+        {"/new", "Start fresh, keep soul and memory"},
+        {"/files", "Browse system and workspace files"},
+        {"/soul", "Edit soul and personality"},
+        {"/memory", "View or edit memory"},
+        {"/routines", "Scheduled routines and runs"},
+        {"/skills", "Skills and Skills Hub"},
+        {"/channels", "Telegram, Discord, Slack and more"},
+        {"/terminal", "Open integrated terminal"},
+    };
 
     private final LemuxActivity mActivity;
     private final Host mHost;
@@ -53,6 +72,8 @@ final class Composer {
     private SendView mSend;
     private View mMic;
     private LinearLayout mTray;
+    private MaxHeightScroll mSlashScroll;
+    private LinearLayout mSlashList;
     private TextView mDictTime;
     private long mDictStarted;
     Dictation mDictation;
@@ -80,16 +101,26 @@ final class Composer {
     void update() {
         boolean w = mHost.working();
         boolean typed = hasContent();
+        boolean canSteer = w && mHost.canSteer();
         mSend.setStop(w && !typed);
-        mSend.setContentDescription(w && !typed ? "Stop" : "Send");
+        mSend.setContentDescription(w && !typed ? "Stop" : canSteer ? "Steer" : "Send");
         mSend.setAlpha(w || typed ? 1f : 0.35f);
-        mInput.setHint(mHost.hint());
+        mInput.setHint(canSteer ? "Steer this turn…" : mHost.hint());
     }
 
     /** The tray of attach sources, then the input in a rounded box with its tools under it. */
     private View buildComposer() {
         LinearLayout outer = Ui.column(mActivity);
         outer.setPadding(dp(12), dp(4), dp(12), dp(12));
+
+        mSlashScroll = new MaxHeightScroll(mActivity, dp(220));
+        mSlashScroll.setBackground(Ui.round(mActivity, Ui.SURFACE, 16, Ui.BORDER));
+        mSlashList = Ui.column(mActivity);
+        mSlashList.setPadding(0, dp(4), 0, dp(4));
+        mSlashScroll.addView(mSlashList);
+        mSlashScroll.setVisibility(View.GONE);
+        outer.addView(mSlashScroll, Ui.match());
+        Ui.margins(mSlashScroll, 0, 0, 0, dp(8));
 
         mTray = Ui.row(mActivity);
         mTray.setVisibility(View.GONE);
@@ -128,6 +159,7 @@ final class Composer {
             @Override public void onTextChanged(CharSequence s, int a, int b, int c) {}
             @Override public void afterTextChanged(Editable s) {
                 update();
+                updateSlash(s.toString());
                 mHost.changed();
             }
         });
@@ -143,7 +175,7 @@ final class Composer {
             else { mTray.setVisibility(View.VISIBLE); mActivity.hideKeyboard(); }
         });
         tools.addView(attach, new LinearLayout.LayoutParams(dp(34), dp(34)));
-        tools.addView(new View(mActivity), Ui.weight());
+        tools.addView(Ui.spacer(mActivity));
         mMic = new MicView(mActivity);
         mMic.setContentDescription("Dictate");
         mMic.setBackground(Ui.ripple(mActivity, Ui.SURFACE, 18, 0));
@@ -157,6 +189,7 @@ final class Composer {
         mSend.setOnClickListener(v -> {
             hideTray();
             if (mHost.working() && !hasContent()) mHost.stop();
+            else if (mHost.working() && mHost.canSteer() && hasContent()) mHost.steer();
             else if (hasContent()) mHost.send();
         });
         tools.addView(mSend, new LinearLayout.LayoutParams(dp(36), dp(36)));
@@ -202,6 +235,39 @@ final class Composer {
     };
 
     private void hideTray() { mTray.setVisibility(View.GONE); }
+
+    private void updateSlash(String raw) {
+        if (mSlashScroll == null) return;
+        if (!raw.startsWith("/") || raw.contains(" ") || raw.contains("\n")) {
+            mSlashScroll.setVisibility(View.GONE);
+            return;
+        }
+        String q = raw.toLowerCase(Locale.US);
+        mSlashList.removeAllViews();
+        int shown = 0;
+        for (final String[] item : SLASH_COMMANDS) {
+            if (!item[0].startsWith(q)) continue;
+            LinearLayout row = Ui.row(mActivity);
+            row.setPadding(dp(14), dp(10), dp(14), dp(10));
+            row.setBackground(Ui.press(mActivity));
+            TextView cmd = Ui.mono(mActivity, 13, Ui.TEXT);
+            cmd.setText(item[0]);
+            cmd.setMinWidth(dp(86));
+            row.addView(cmd);
+            TextView desc = Ui.text(mActivity, 13, Ui.MUTED, item[1]);
+            desc.setSingleLine(true);
+            desc.setEllipsize(TextUtils.TruncateAt.END);
+            row.addView(desc, Ui.weight());
+            row.setOnClickListener(v -> {
+                mInput.setText("");
+                mSlashScroll.setVisibility(View.GONE);
+                mHost.slash(item[0]);
+            });
+            mSlashList.addView(row, Ui.match());
+            shown++;
+        }
+        mSlashScroll.setVisibility(shown > 0 ? View.VISIBLE : View.GONE);
+    }
 
     /** One square of the attach tray: a glyph over its label. */
     private void trayTile(String label, String glyph, View.OnClickListener l) {

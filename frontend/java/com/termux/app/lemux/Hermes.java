@@ -117,11 +117,28 @@ final class Hermes {
         }
     }
 
+    // ------------------------------------------------------------------ skills
+
+    static JSONArray skills(String profile) throws Exception {
+        JSONArray a = get(profile, "/v1/skills").optJSONArray("data");
+        return a == null ? new JSONArray() : a;
+    }
+
     // ------------------------------------------------------------------ routines (cron jobs)
 
     static JSONArray jobs(String profile) throws Exception {
         JSONArray a = get(profile, "/api/jobs?include_disabled=true").optJSONArray("jobs");
         return a == null ? new JSONArray() : a;
+    }
+
+    static JSONObject createJob(String profile, String name, String schedule, String prompt, String deliver) throws Exception {
+        JSONObject b = Json.obj("name", name).put("schedule", schedule).put("prompt", prompt)
+            .put("deliver", deliver == null || deliver.isEmpty() ? "local" : deliver);
+        return call(profile, "POST", "/api/jobs", b).optJSONObject("job");
+    }
+
+    static JSONObject updateJob(String profile, String id, JSONObject fields) throws Exception {
+        return call(profile, "PATCH", "/api/jobs/" + enc(id), fields).optJSONObject("job");
     }
 
     /** action is pause, resume or run. */
@@ -159,7 +176,21 @@ final class Hermes {
     }
 
     static JSONArray messages(String profile, String id, int limit) throws Exception {
-        return get(profile, "/api/sessions/" + enc(id) + "/messages?order=latest&limit=" + limit).optJSONArray("data");
+        return get(profile, "/api/sessions/" + enc(id) + "/messages?order=latest&tool_preview_chars=600&limit=" + limit).optJSONArray("data");
+    }
+
+    static JSONObject forkSession(String profile, String id, String title) throws Exception {
+        JSONObject body = title == null || title.isEmpty() ? new JSONObject() : Json.obj("title", title);
+        return call(profile, "POST", "/api/sessions/" + enc(id) + "/fork", body).optJSONObject("session");
+    }
+
+    static void lockSessionModel(String profile, String id, String provider, String model) throws Exception {
+        JSONObject body = Json.obj("provider", provider).put("model", model);
+        call(profile, "POST", "/api/sessions/" + enc(id) + "/model", body);
+    }
+
+    static void steer(String profile, String runId, String text) throws Exception {
+        call(profile, "POST", "/v1/runs/" + enc(runId) + "/steer", Json.obj("text", text));
     }
 
     static void approve(String profile, String runId, String choice) throws Exception {

@@ -25,7 +25,7 @@ It runs inside the same build container as the APK (`ghcr.io/termux/package-buil
 # as root in the container: the test writes the real app prefix
 mkdir -p /data/data/com.lmxlab/files && chown -R builder /data/data/com.lmxlab
 # as builder
-PKG=com.lmxlab NAME=Lemux LAB_VERSION=0.3.0 \
+PKG=com.lmxlab NAME=Lemux LAB_VERSION=0.4.0 \
 FRONT=/home/builder/lmx-front RES=/home/builder/lmx-res BOOTSTRAP=/home/builder/bootstrap-aarch64.zip \
 ROBOLECTRIC_DEPS=/home/builder/robo \
 GRADLE_TASKS=":app:testDebugUnitTest --tests '*LemuxSmokeTest*'" bash build-app.sh

@@ -40,7 +40,10 @@ public abstract class LemuxActivity extends androidx.appcompat.app.AppCompatActi
     protected abstract void switchTerminalSession(int i);
     protected abstract void closeTerminalSession(int i);
     protected abstract void renameTerminalSession(int i, String name);
-    protected abstract void openTerminalSettings();
+    protected abstract int terminalFontDp();
+    protected abstract void stepTerminalFont(boolean larger);
+    protected abstract boolean terminalKeepScreenOn();
+    protected abstract void setTerminalKeepScreenOn(boolean on);
     protected abstract boolean terminalExtraKeysShown();
     protected abstract void setTerminalExtraKeysShown(boolean shown);
     protected abstract void newTerminalSession();
@@ -99,7 +102,18 @@ public abstract class LemuxActivity extends androidx.appcompat.app.AppCompatActi
         LinearLayout bar = Ui.row(this);
         bar.setPadding(dp(8), dp(6), dp(8), dp(6));
         bar.setMinimumHeight(dp(56));
-        bar.addView(Screen.iconButton(this, "back", false, v -> showTab(false)));
+        LinearLayout backChat = Ui.row(this);
+        backChat.setPadding(dp(10), 0, dp(14), 0);
+        backChat.setBackground(Ui.ripple(this, Ui.SURFACE, 18, Ui.BORDER));
+        backChat.addView(Screen.icon(this, "back", Ui.TEXT, 18));
+        TextView backLabel = Ui.semi(this, 14, Ui.TEXT, "Chat");
+        backChat.addView(backLabel);
+        Ui.margins(backLabel, dp(4), 0, 0, 0);
+        backChat.setContentDescription("Back to chats");
+        backChat.setOnClickListener(v -> showTab(false));
+        LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(36));
+        blp.rightMargin = dp(8);
+        bar.addView(backChat, blp);
         LinearLayout titles = Ui.column(this);
         titles.setPadding(dp(4), 0, dp(4), 0);
         mTermTitle = Ui.semi(this, 16, Ui.TEXT, "Terminal");
@@ -131,6 +145,7 @@ public abstract class LemuxActivity extends androidx.appcompat.app.AppCompatActi
     private void afterBootstrap() {
         try { startBackgroundService(); } catch (Exception ignored) {}
         mStarted = true;
+        if (Lemux.installed()) work(() -> Lemux.healInstalled(this));
         String crash = Crash.last(this);
         if (crash != null) { setRoot(new CrashScreen(this, crash)); return; }
         route();
@@ -205,6 +220,8 @@ public abstract class LemuxActivity extends androidx.appcompat.app.AppCompatActi
     @Override
     protected void onActivityResult(int requestCode, int resultCode, android.content.Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
+        Screen t = top();
+        if (t != null && t.onActivityResult(requestCode, resultCode, data)) return;
         Composer c = composer();
         if (c != null) c.onActivityResult(requestCode, resultCode, data);
     }
@@ -278,6 +295,11 @@ public abstract class LemuxActivity extends androidx.appcompat.app.AppCompatActi
     boolean onTerminal() { return mOnTerminal; }
 
     protected final void showChatTab() { if (mOnTerminal) showTab(false); }
+
+    protected final void openAppSettings() {
+        showTab(false);
+        if (!(top() instanceof SettingsScreen)) push(new SettingsScreen(this));
+    }
 
     void showTab(boolean terminal) {
         if (mScreens == null) return;
@@ -360,7 +382,10 @@ public abstract class LemuxActivity extends androidx.appcompat.app.AppCompatActi
             d[0].dismiss();
             setTerminalExtraKeysShown(!keys);
         });
-        Sheets.sheetRow(body, "Terminal settings", null, false, false, v -> { d[0].dismiss(); openTerminalSettings(); });
+        Sheets.sheetRow(body, "Text size (" + terminalFontDp() + ")", "Tap to open display settings", false, false, v -> {
+            d[0].dismiss();
+            openAppSettings();
+        });
         Sheets.sheetRow(body, "Back to chats", null, false, false, v -> { d[0].dismiss(); showTab(false); });
         d[0] = Sheets.sheet(body);
         d[0].show();

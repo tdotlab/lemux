@@ -4,24 +4,22 @@ The goal for Lemux, in the maintainer's words: **no seams**. Hermes preinstalled
 nothing that sends the user to a terminal for routine things. Hermes itself may be patched or
 rewritten to get there. Order below is the intended order, not a promise.
 
-## Now: prove it on a phone
+## Done in 0.3.0 – 0.4.0
 
-Lemux 0.3.0 on an arm64 phone: first-run flow, a chat turn, a tool call, an approval card, a file
-attachment, voice to text. Collect crash reports (`files/lemux-crash.txt`, shown on next launch).
-Details in [STATUS.md](STATUS.md).
+- **0.3.0**: Hermes inside the APK (asset + `dpkg -i`), and every provider, sign-in, key and model choice as native UI through `hermes serve`.
+- **0.4.0**: Fixed the `Composer` spacer height bug; cohesive chat with `ChatDrawer`, primary vs. side chats, branch/fork, start-fresh rotation, mid-turn steering, slash commands, and Agent Cards on `HomeScreen`; native `FilesScreen` (`Browse` explorer + secret guard), `ChannelsScreen`, `SkillsScreen` (with Skills Hub and macOS/iOS section collapsed), `RoutinesScreen` (builder + recent run outputs); removed stock Termux `SettingsActivity` seam; native terminal text size & keep-screen-on; native `Check for updates` (apt); telemetry pre-settlement (`offer_version: 2`); faster startup/gateway handoff.
 
-## Next: remove the seams we already know about
+## Now: prove 0.4.0 on a phone
 
-Done in 0.3.0: Hermes inside the APK (asset + `dpkg -i`), and every provider, sign-in, key and model
-choice as native UI through `hermes serve`. What still sends the user to the terminal, all in
-`AgentScreen.java`:
+Walk Lemux 0.4.0 on an arm64 phone: chat rendering, drawer & side chats, mid-turn steering, slash commands, tool calls & expandable output, approval cards, attachments, voice to text, `Browse`, `Channels` (Telegram end to end), `Skills` toggles/Hub, `Routines`, and in-app updates. Collect crash reports (`files/lemux-crash.txt`). Details in [STATUS.md](STATUS.md).
 
-- **Messaging gateways (Telegram, Slack, Discord, ...).** The row runs `hermes gateway setup` in the terminal (line ~113). `hermes serve` already has the endpoints (`hermes_cli/web_server.py` messaging routes; Hermes Desktop uses them): list platforms, save tokens, pairing, start/stop. Build a native screen on `Backend`, and run `hermes-extra NAME` for the platform's Python extra.
-- **Skills and cron jobs.** "Browse" and "List" open `skills list` / `cron list` in the terminal (lines ~289, ~348). The backend has skills and cron routes too; make them native lists with toggles.
-- **Updates.** Hermes updates through `apt` and the retarget hook (`get-hermes`'s path); the bundled deb only covers first install. Surface "update available" and run it from Settings. Check what an upgrade does to the hermes-extra packages.
-- **APK size.** The bundled deb adds ~205 MB and the APK copy stays on the phone after install. If that hurts, split it out (Play-style asset pack or a second "Hermes payload" APK) rather than going back to a download.
+## Next: polish and smaller seams
+
+- **Update notification & extra-package check**: check for newer Hermes canary automatically and verify what an apt upgrade does to `hermes-extra` packages.
+- **Terminal long-press menu**: replace remaining stock Termux context-menu dialogs (Styling, Help) with native Lemux sheets where useful.
+- **APK size**: the bundled deb adds ~205 MB and the APK copy stays on the phone after install. If that hurts, split it out (asset pack or a second "Hermes payload" APK) rather than going back to a download.
 - **Phone-power permissions** (Off / Ask / Allow for camera, location, files, notifications and similar): proposed, not reviewed by the maintainer. Needs a design pass before any code.
-- **Welcome and Fresh boards** from the mockups: provider pick, a one-agent home with a dismissible "make another agent" card (the dismiss X exists).
+- **Android `audio` / `voice` polish**: evaluate Hermes's local/remote STT & TTS routes alongside Android's `SpeechRecognizer`.
 
 ## Later: own the stack
 
@@ -34,14 +32,4 @@ choice as native UI through `hermes serve`. What still sends the user to the ter
 
 ## Explicitly dropped
 
-From the earlier "Muse" app narration, the maintainer's verdicts still hold: no mail client, browser optional, no
-Feed/Ideas/Spaces. Tapping an agent must not open a random chat. Seeing all agents must not need
-settings. The pass 2 look (moss palette, Figtree, tab bar, agents rail) is rejected; do not revive it.
-
-## Models for the work (project instruction asks for a recommendation)
-
-Phone-test triage and small fixes: Sonnet, high (cheap, the feedback loop is the cost). Native
-gateway/skills/cron screens on `hermes serve`: Sonnet, high (the pattern exists in `ModelSetup`). Hermes
-patching and anything that breaks the bundled install: Opus, high (cross-cutting, Android + Python).
-Docs refreshes and doc-only commits: Haiku or Sonnet. For Codex: Sol for build/CI debugging, Luna
-for small edits.
+From the earlier "Muse" app narration, the maintainer's verdicts still hold: no mail client, browser optional, no Feed/Ideas/Spaces. Tapping an agent must not open a random chat. Seeing all agents must not need settings. The pass 2 look (moss palette, Figtree, tab bar, agents rail) is rejected; do not revive it.

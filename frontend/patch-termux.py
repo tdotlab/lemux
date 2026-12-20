@@ -191,6 +191,18 @@ sub("""    public void termuxSessionListNotifyUpdated() {
         refreshTerminalHeader();
 """)
 
+# 6b. Route stock Termux Settings triggers to Lemux's native SettingsScreen.
+sub("""            ActivityUtils.startActivity(this, new Intent(this, SettingsActivity.class));
+        });""",
+    """            openAppSettings();
+        });""")
+sub("""            case CONTEXT_MENU_SETTINGS_ID:
+                ActivityUtils.startActivity(this, new Intent(this, SettingsActivity.class));
+                return true;""",
+    """            case CONTEXT_MENU_SETTINGS_ID:
+                openAppSettings();
+                return true;""")
+
 # 7. The hooks.
 HOOKS = r'''
     // ------------------------------------------------------------------ Lemux chat hooks
@@ -349,8 +361,28 @@ HOOKS = r'''
     }
 
     @Override
-    protected void openTerminalSettings() {
-        ActivityUtils.startActivity(this, new Intent(this, SettingsActivity.class));
+    protected int terminalFontDp() {
+        float density = getResources().getDisplayMetrics().density;
+        int px = mPreferences == null ? 0 : mPreferences.getFontSize();
+        return density <= 0 ? px : Math.round(px / density);
+    }
+
+    @Override
+    protected void stepTerminalFont(boolean larger) {
+        if (mTermuxTerminalViewClient != null) mTermuxTerminalViewClient.changeFontSize(larger);
+    }
+
+    @Override
+    protected boolean terminalKeepScreenOn() {
+        return mPreferences != null && mPreferences.shouldKeepScreenOn();
+    }
+
+    @Override
+    protected void setTerminalKeepScreenOn(boolean on) {
+        if (mPreferences != null) mPreferences.setKeepScreenOn(on);
+        if (mTerminalView != null) mTerminalView.setKeepScreenOn(on);
+        if (on) getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        else getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
     }
 
     @Override

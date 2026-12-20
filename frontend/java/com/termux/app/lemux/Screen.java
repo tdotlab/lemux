@@ -35,6 +35,8 @@ abstract class Screen {
     void onDestroy() {}
     /** The message box, for dictation and pickers. */
     Composer composer() { return null; }
+    /** True if the screen handled an activity result itself. */
+    boolean onActivityResult(int requestCode, int resultCode, android.content.Intent data) { return false; }
 
     final int dp(float v) { return Ui.dp(a, v); }
 

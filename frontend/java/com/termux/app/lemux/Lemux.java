@@ -140,7 +140,132 @@ final class Lemux {
         int code = run(ctx, script, out, 20 * 60_000);
         //noinspection ResultOfMethodCallIgnored
         tmp.delete();
+        if (code == 0) {
+            ensureApiConfig();
+            settleTelemetry(Agents.config(Agents.DEFAULT), false, true);
+        }
         return code;
+    }
+
+    /** Idempotent repair for fresh and upgraded installs: ensures API config, marks Hermes
+     *  installed for login scripts, and settles the CLI's first-run telemetry prompt. */
+    static void healInstalled(Context ctx) {
+        if (!installed()) return;
+        ensureApiConfig();
+        File marker = new File(prefix() + "/var/lib/lmxlab/get-hermes.done");
+        if (!marker.exists()) {
+            File p = marker.getParentFile();
+            if (p != null) {
+                //noinspection ResultOfMethodCallIgnored
+                p.mkdirs();
+            }
+            writeText(marker, "");
+        }
+        settleTelemetry(Agents.config(Agents.DEFAULT), false, true);
+        File[] profiles = new File(hermesHome(null), "profiles").listFiles();
+        if (profiles != null) {
+            for (File d : profiles) {
+                if (!d.isDirectory() || d.getName().startsWith(".")) continue;
+                settleTelemetry(new File(d, "config.yaml"), false, true);
+            }
+        }
+    }
+
+    /** True when telemetry.shared_metrics.enabled is explicitly true in config.yaml. */
+    static boolean telemetryEnabled(File configFile) {
+        String text = readText(configFile);
+        if (text == null) return false;
+        boolean inTel = false, inSm = false;
+        for (String raw : text.split("\n", -1)) {
+            String t = raw.trim();
+            if (t.isEmpty() || t.startsWith("#")) continue;
+            int ind = indent(raw);
+            if (ind == 0) {
+                inTel = t.startsWith("telemetry:");
+                inSm = false;
+            } else if (inTel && ind == 2) {
+                inSm = t.startsWith("shared_metrics:");
+            } else if (inSm && ind >= 4 && t.startsWith("enabled:")) {
+                String v = t.substring(8).trim();
+                int h = v.indexOf('#');
+                if (h >= 0) v = v.substring(0, h).trim();
+                return "true".equalsIgnoreCase(v);
+            }
+        }
+        return false;
+    }
+
+    /** Writes telemetry.shared_metrics.{enabled,send,offer_version:2} into config.yaml so
+     *  Hermes's interactive CLI prompt never fires unexpectedly. Returns true if changed. */
+    static synchronized boolean settleTelemetry(File configFile, boolean enabled, boolean onlyIfUndecided) {
+        String text = readText(configFile);
+        List<String> lines = new ArrayList<>();
+        if (text != null && !text.isEmpty()) {
+            for (String l : text.split("\n", -1)) lines.add(l);
+            while (!lines.isEmpty() && lines.get(lines.size() - 1).isEmpty()) lines.remove(lines.size() - 1);
+        }
+        int telStart = -1, telEnd = lines.size();
+        int smStart = -1, smEnd = -1;
+        boolean hasVersion2 = false, hasEnabledTrue = false;
+        for (int i = 0; i < lines.size(); i++) {
+            String raw = lines.get(i);
+            String t = raw.trim();
+            if (t.isEmpty() || t.startsWith("#")) continue;
+            int ind = indent(raw);
+            if (ind == 0) {
+                if (telStart >= 0 && telEnd == lines.size()) {
+                    telEnd = i;
+                    if (smStart >= 0 && smEnd < 0) smEnd = i;
+                }
+                if (telStart < 0 && t.equals("telemetry:")) {
+                    telStart = i;
+                }
+            } else if (telStart >= 0 && telEnd == lines.size()) {
+                if (ind == 2) {
+                    if (smStart >= 0 && smEnd < 0) smEnd = i;
+                    if (smStart < 0 && t.equals("shared_metrics:")) smStart = i;
+                } else if (smStart >= 0 && smEnd < 0 && ind >= 4) {
+                    if (t.startsWith("offer_version:")) {
+                        String v = t.substring(14).trim();
+                        if (v.startsWith("2")) hasVersion2 = true;
+                    } else if (t.startsWith("enabled:")) {
+                        String v = t.substring(8).trim();
+                        if (v.toLowerCase(java.util.Locale.US).startsWith("true")) hasEnabledTrue = true;
+                    }
+                }
+            }
+        }
+        if (smStart >= 0 && smEnd < 0) smEnd = telEnd;
+        if (onlyIfUndecided && (hasVersion2 || hasEnabledTrue)) return false;
+        String val = enabled ? "true" : "false";
+        List<String> block = new ArrayList<>();
+        block.add("  shared_metrics:");
+        block.add("    enabled: " + val);
+        block.add("    send: " + val);
+        block.add("    offer_version: 2");
+        if (telStart < 0) {
+            lines.add("telemetry:");
+            lines.addAll(block);
+        } else if (smStart < 0) {
+            lines.addAll(telEnd, block);
+        } else {
+            for (int i = smEnd - 1; i >= smStart; i--) lines.remove(i);
+            lines.addAll(smStart, block);
+        }
+        StringBuilder sb = new StringBuilder();
+        for (String l : lines) sb.append(l).append('\n');
+        return writeText(configFile, sb.toString());
+    }
+
+    private static int indent(String line) {
+        int n = 0;
+        while (n < line.length()) {
+            char c = line.charAt(n);
+            if (c == ' ') n++;
+            else if (c == '\t') n += 2;
+            else break;
+        }
+        return n;
     }
 
     /** Output collected into a string, for short commands. */

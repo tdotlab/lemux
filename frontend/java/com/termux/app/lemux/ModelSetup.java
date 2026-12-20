@@ -101,6 +101,10 @@ final class ModelSetup {
                         m.put(envVar, k);
                         saved = Lemux.setEnv(Agents.env(agent.id), m);
                     }
+                    if (problem == null && saved) {
+                        Lemux.ensureApiConfig();
+                        if (Gateway.get().state() == Gateway.State.STOPPED) Gateway.get().ensure(a, false);
+                    }
                     final String bad = problem, warn = warning;
                     final boolean ok = saved;
                     a.ui(() -> {
@@ -282,6 +286,10 @@ final class ModelSetup {
                     String who = Json.str(r, "account_email");
                     a.toast(who.isEmpty() ? "Signed in to " + label : "Signed in as " + who);
                     Agents.setConfigured(a);
+                    a.work(() -> {
+                        Lemux.ensureApiConfig();
+                        if (Gateway.get().state() == Gateway.State.STOPPED) Gateway.get().ensure(a, false);
+                    });
                     Agents.Provider p = Agents.findProvider(provider);
                     models(a, agent, provider, label, p == null ? new String[0] : p.models, true, null, null, done);
                 } else {
@@ -479,7 +487,10 @@ final class ModelSetup {
             }
             if (ok) {
                 Agents.setConfigured(a);
-                if (credsChanged) Gateway.get().ensure(a, true);
+                if (credsChanged) {
+                    Gateway.State st = Gateway.get().state();
+                    Gateway.get().ensure(a, st == Gateway.State.READY || st == Gateway.State.STARTING);
+                }
             }
             final String problem = err, ask = confirm;
             final boolean fine = ok;

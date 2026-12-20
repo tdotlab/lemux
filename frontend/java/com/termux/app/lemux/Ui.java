@@ -158,6 +158,13 @@ final class Ui {
         return new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
     }
 
+    /** A horizontal spacer that never expands vertically under AT_MOST. */
+    static View spacer(Context c) {
+        android.widget.Space s = new android.widget.Space(c);
+        s.setLayoutParams(new LinearLayout.LayoutParams(0, 1, 1f));
+        return s;
+    }
+
     static void margins(View v, int l, int t, int r, int b) {
         if (v.getLayoutParams() instanceof android.view.ViewGroup.MarginLayoutParams) {
             ((android.view.ViewGroup.MarginLayoutParams) v.getLayoutParams()).setMargins(l, t, r, b);

@@ -77,13 +77,22 @@ final class FileEditScreen extends Screen {
     @Override
     View build() {
         LinearLayout col = Ui.column(a);
+        LinearLayout right = Ui.row(a);
+        View share = iconButton(a, "share", false, v -> {
+            if (mFile.isFile()) Files.share(a, mFile.getAbsolutePath());
+            else a.toast("Save the file first to share it");
+        });
+        share.setContentDescription("Share");
+        right.addView(share);
         mEditButton = Ui.text(a, 15, Ui.TEXT, "Edit");
         mEditButton.setTypeface(Ui.SEMI);
         mEditButton.setPadding(dp(14), dp(10), dp(14), dp(10));
         mEditButton.setBackground(Ui.ripple(a, Ui.SURFACE, 18, 0));
         mEditButton.setOnClickListener(v -> { if (mEditing) save(); else edit(); });
+        right.addView(mEditButton);
+        Ui.margins(mEditButton, dp(4), 0, 0, 0);
         Agents.Agent ag = Agents.get(a, mAgentId);
-        col.addView(topBar(mTitle, ag.name + " · " + Ui.shortPath(mFile.getPath()), mEditButton), new LinearLayout.LayoutParams(MATCH, WRAP));
+        col.addView(topBar(mTitle, ag.name + " · " + Ui.shortPath(mFile.getPath()), right), new LinearLayout.LayoutParams(MATCH, WRAP));
 
         mScroll = new ScrollView(a);
         mScroll.setFillViewport(true);

@@ -14,7 +14,7 @@ Dispatch from a cloud session (the `gh release` and GraphQL paths are blocked th
 
 ```sh
 gh api -X POST repos/tdotlab/lemux/actions/workflows/apk.yml/dispatches \
-  -f ref=claude/project-thread-p2fzgv -f 'inputs[env]=apk/lemux.env'
+  -f ref=main -f 'inputs[env]=apk/lemux.env'
 gh api repos/tdotlab/lemux/actions/runs --jq '.workflow_runs[0] | [.id,.status,.conclusion]'
 ```
 

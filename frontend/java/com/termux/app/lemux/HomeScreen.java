@@ -328,53 +328,82 @@ final class HomeScreen extends Screen implements Gateway.Listener, Runs.Listener
             if (!mainMatches && others.isEmpty()) return;
         }
 
-        // Header: the bot, its name, what it's doing, and when it last spoke.
+        // Cohesive agent card: tap header/preview for the agent's primary chat, sliders for profile.
+        LinearLayout card = Ui.column(a);
+        card.setBackground(Ui.round(a, Ui.SURFACE, 20, Ui.BORDER));
+        card.setClipToOutline(true);
+
         LinearLayout head = Ui.row(a);
-        head.setPadding(dp(16), dp(18), dp(14), dp(6));
+        head.setPadding(dp(16), dp(14), dp(8), dp(12));
         head.setBackground(Ui.press(a));
-        head.setOnClickListener(v -> a.push(new AgentScreen(a, ag.id)));
+        head.setOnClickListener(v -> openMain(ag, null));
         BotView bot = new BotView(a);
         bot.set(ag.shape, ag.color);
         bot.setHops(false);
-        head.addView(bot, new LinearLayout.LayoutParams(dp(36), dp(36)));
+        head.addView(bot, new LinearLayout.LayoutParams(dp(42), dp(42)));
         LinearLayout names = Ui.column(a);
-        names.addView(Ui.semi(a, 17, Ui.TEXT, ag.name));
+        LinearLayout titleLine = Ui.row(a);
+        titleLine.addView(Ui.semi(a, 17, Ui.TEXT, ag.name));
+        double last = main == null ? 0 : active(main);
+        for (JSONObject s : others) last = Math.max(last, active(s));
+        boolean mainUnread = main != null && Runs.unread(a, ag.id, mainId);
+        if (mainUnread) {
+            View dot = new View(a);
+            dot.setBackground(Ui.round(a, ag.color, 4, 0));
+            titleLine.addView(dot, new LinearLayout.LayoutParams(dp(8), dp(8)));
+            Ui.margins(dot, dp(8), 0, 0, 0);
+        }
+        names.addView(titleLine);
         int running = Runs.running(ag.id);
-        String sub = running > 0 ? running + " running" : modelLine(ag);
-        TextView st = Ui.text(a, 13, running > 0 ? ag.color : Ui.FAINT, sub);
+        String sub = running > 0 ? running + (running == 1 ? " chat working" : " chats working") : modelLine(ag);
+        TextView st = Ui.text(a, 12.5f, running > 0 ? ag.color : Ui.FAINT, sub);
         st.setSingleLine(true);
         st.setEllipsize(TextUtils.TruncateAt.END);
         names.addView(st);
+        Ui.margins(st, 0, dp(2), 0, 0);
         head.addView(names, Ui.weight());
-        Ui.margins(names, dp(12), 0, dp(8), 0);
-        double last = main == null ? 0 : active(main);
-        for (JSONObject s : others) last = Math.max(last, active(s));
-        if (last > 0) head.addView(Ui.text(a, 13, Ui.FAINT, Ui.ago(last)));
-        ImageView chev = icon(a, "chevron", Ui.FAINT, 16);
-        head.addView(chev);
-        Ui.margins(chev, dp(6), 0, 0, 0);
-        mList.addView(head, new LinearLayout.LayoutParams(MATCH, WRAP));
+        Ui.margins(names, dp(12), 0, dp(6), 0);
+        if (last > 0) head.addView(Ui.text(a, 12, Runs.isRunning(ag.id, mainId) ? ag.color : Ui.FAINT,
+            Runs.isRunning(ag.id, mainId) ? "live" : Ui.ago(last)));
+        View profileBtn = iconButton(a, "sliders", false, v -> a.push(new AgentScreen(a, ag.id)));
+        profileBtn.setContentDescription(ag.name + "'s profile");
+        profileBtn.setLayoutParams(new LinearLayout.LayoutParams(dp(40), dp(40)));
+        head.addView(profileBtn);
+        card.addView(head, new LinearLayout.LayoutParams(MATCH, WRAP));
 
-        // The chats, on a line down from the bot.
-        LinearLayout rows = Ui.column(a);
-        boolean expanded = mExpanded.contains(ag.id) || !mFilter.isEmpty();
-        int shown = expanded ? others.size() : Math.min(4, others.size());
-        int more = others.size() - shown;
-        int total = 1 + shown + (more > 0 ? 1 : 0);
-        int index = 0;
-        rows.addView(chatRow(ag, mainId, main, true, index++ == total - 1));
-        for (int i = 0; i < shown; i++) {
-            JSONObject s = others.get(i);
-            rows.addView(chatRow(ag, Json.str(s, "id"), s, false, index++ == total - 1));
+        String preview = main == null ? "" : Json.str(main, "preview").replace('\n', ' ').trim();
+        if (!preview.isEmpty()) {
+            TextView pv = Ui.text(a, 14, mainUnread ? Ui.TEXT : Ui.MUTED, preview);
+            pv.setMaxLines(2);
+            pv.setEllipsize(TextUtils.TruncateAt.END);
+            pv.setPadding(dp(16), 0, dp(16), dp(14));
+            pv.setBackground(Ui.press(a));
+            pv.setOnClickListener(v -> openMain(ag, null));
+            card.addView(pv, new LinearLayout.LayoutParams(MATCH, WRAP));
         }
-        if (more > 0) {
-            final View r = treeRow(ag, true);
-            LinearLayout inner = (LinearLayout) r.getTag();
-            inner.addView(Ui.text(a, 14, Ui.MUTED, more + " more chats"), Ui.weight());
-            r.setOnClickListener(v -> { mExpanded.add(ag.id); render(); });
-            rows.addView(r);
+
+        if (!others.isEmpty()) {
+            View div = new View(a);
+            div.setBackgroundColor(Ui.BORDER);
+            card.addView(div, new LinearLayout.LayoutParams(MATCH, dp(1)));
+            boolean expanded = mExpanded.contains(ag.id) || !mFilter.isEmpty();
+            int shown = expanded ? others.size() : Math.min(3, others.size());
+            int more = others.size() - shown;
+            for (int i = 0; i < shown; i++) {
+                JSONObject s = others.get(i);
+                card.addView(chatRow(ag, Json.str(s, "id"), s, false, i == shown - 1 && more == 0));
+            }
+            if (more > 0) {
+                LinearLayout moreRow = Ui.row(a);
+                moreRow.setPadding(dp(16), dp(10), dp(16), dp(12));
+                moreRow.setBackground(Ui.press(a));
+                moreRow.addView(Ui.text(a, 13, Ui.MUTED, more + " more side " + (more == 1 ? "chat" : "chats")), Ui.weight());
+                moreRow.addView(icon(a, "down", Ui.FAINT, 14));
+                moreRow.setOnClickListener(v -> { mExpanded.add(ag.id); render(); });
+                card.addView(moreRow, new LinearLayout.LayoutParams(MATCH, WRAP));
+            }
         }
-        mList.addView(rows, new LinearLayout.LayoutParams(MATCH, WRAP));
+        addPadded(mList, card, 12);
     }
 
     private static String modelLine(Agents.Agent ag) {
@@ -382,40 +411,14 @@ final class HomeScreen extends Screen implements Gateway.Listener, Runs.Listener
         return m == null || m.isEmpty() ? "No model set" : m;
     }
 
-    /** A 46dp row with the tree line at 34dp; the last row's line stops halfway. */
-    private View treeRow(Agents.Agent ag, boolean last) {
-        FrameLayout f = new FrameLayout(a);
-        f.setBackground(Ui.press(a));
-        View line = new View(a);
-        line.setBackgroundColor(Ui.BORDER);
-        FrameLayout.LayoutParams llp = new FrameLayout.LayoutParams(dp(2), last ? dp(23) : MATCH);
-        llp.leftMargin = dp(33);
-        f.addView(line, llp);
-        View tick = new View(a);
-        tick.setBackgroundColor(Ui.BORDER);
-        FrameLayout.LayoutParams tlp = new FrameLayout.LayoutParams(dp(14), dp(2), Gravity.CENTER_VERTICAL);
-        tlp.leftMargin = dp(35);
-        f.addView(tick, tlp);
-        LinearLayout inner = Ui.row(a);
-        inner.setPadding(dp(58), 0, dp(16), 0);
-        f.addView(inner, new FrameLayout.LayoutParams(MATCH, MATCH));
-        // Callers fill the row through the tag; 0.2.0 cast child 1 (the tick) and crashed every launch.
-        f.setTag(inner);
-        f.setLayoutParams(new LinearLayout.LayoutParams(MATCH, dp(46)));
-        return f;
-    }
-
     private View chatRow(final Agents.Agent ag, final String id, final JSONObject s, final boolean isMain, boolean last) {
-        View r = treeRow(ag, last);
-        LinearLayout inner = (LinearLayout) r.getTag();
+        LinearLayout inner = Ui.row(a);
+        inner.setPadding(dp(16), dp(11), dp(16), last ? dp(13) : dp(11));
+        inner.setBackground(Ui.press(a));
         boolean running = Runs.isRunning(ag.id, id);
         boolean unread = s != null && Runs.unread(a, ag.id, id);
-        if (isMain) {
-            ImageView pin = icon(a, "pin", Ui.MUTED, 14);
-            inner.addView(pin);
-            Ui.margins(pin, 0, 0, dp(8), 0);
-        } else if (s != null && "telegram".equals(Json.str(s, "source"))) {
-            ImageView plane = icon(a, "plane", Ui.MUTED, 14);
+        if (s != null && "telegram".equals(Json.str(s, "source"))) {
+            ImageView plane = icon(a, "plane", Ui.MUTED, 13);
             inner.addView(plane);
             Ui.margins(plane, 0, 0, dp(8), 0);
         } else if (s != null && s.optBoolean("pinned", false)) {
@@ -423,27 +426,27 @@ final class HomeScreen extends Screen implements Gateway.Listener, Runs.Listener
             inner.addView(pin);
             Ui.margins(pin, 0, 0, dp(8), 0);
         }
-        TextView t = Ui.text(a, 15, isMain || unread ? Ui.TEXT : Ui.TEXT2, isMain ? "Main chat" : title(s));
+        TextView t = Ui.text(a, 14, unread ? Ui.TEXT : Ui.TEXT2, isMain ? ag.name : title(s));
         t.setSingleLine(true);
         t.setEllipsize(TextUtils.TruncateAt.END);
-        if (isMain || unread) t.setTypeface(Ui.SEMI);
+        if (unread) t.setTypeface(Ui.SEMI);
         inner.addView(t, Ui.weight());
         if (unread) {
             View dot = new View(a);
             dot.setBackground(Ui.round(a, ag.color, 4, 0));
-            inner.addView(dot, new LinearLayout.LayoutParams(dp(8), dp(8)));
+            inner.addView(dot, new LinearLayout.LayoutParams(dp(7), dp(7)));
             Ui.margins(dot, dp(8), 0, dp(4), 0);
         }
         String when = running ? "live" : s == null ? "" : Ui.ago(active(s));
-        TextView w = Ui.text(a, 13, running ? ag.color : Ui.FAINT, when);
+        TextView w = Ui.text(a, 12, running ? ag.color : Ui.FAINT, when);
         inner.addView(w);
         Ui.margins(w, dp(8), 0, 0, 0);
-        r.setOnClickListener(v -> {
+        inner.setOnClickListener(v -> {
             if (isMain) openMain(ag, null);
             else a.push(new ChatScreen(a, ag.id, id, null));
         });
-        if (!isMain && s != null) r.setOnLongClickListener(v -> { chatMenu(ag, s); return true; });
-        return r;
+        if (!isMain && s != null) inner.setOnLongClickListener(v -> { chatMenu(ag, s); return true; });
+        return inner;
     }
 
     private void openMain(Agents.Agent ag, String draft) {

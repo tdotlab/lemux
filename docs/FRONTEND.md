@@ -17,10 +17,9 @@ FileProvider (`<pkg>.fileprovider`, `res/xml/lmxlab_file_paths.xml`) for opening
 and camera capture.
 
 `LemuxActivity` keeps a stack of `Screen`s: Welcome (first run: installs the Hermes that ships in the APK, then provider setup),
-Home (agents and recent chats), Chat, Agent (one agent's page: SOUL/MEMORY/USER cards,
-model, approvals, jobs), Create (new agent or edit its name and look), Files, FileEdit,
-Settings. `Ui`, `Sheets` and `Screen` hold the shared look; `BotView`/`Shapes` draw the
-animated bots (Motion switch in Settings, and off when the system animator scale is 0).
+Home (agent cards with primary chat previews and recent side chats), Chat (primary and side chats with a left `ChatDrawer`, mid-turn steering, slash commands, expandable tool output), Agent (one agent's page: SOUL/MEMORY/USER cards, model, approvals, skills, routines, channels), Create (new agent or edit its name and look), Files (`System`, interactive `Browse` explorer with secret guard, and `By month`), FileEdit (with Share), Channels (native messaging gateway setup via `Backend`), Skills (`Installed` toggles + Skills Hub `Discover`), Routines (create/edit/run/pause/delete + recent run outputs), and Settings (including native terminal text size, keep-screen-on, in-app Hermes updates, and telemetry switch). `Ui`, `Sheets` and `Screen` hold the shared look; `BotView`/`Shapes` draw the animated bots (Motion switch in Settings, and off when the system animator scale is 0).
+
+All stock Termux `SettingsActivity` entry points are patched to open Lemux's `SettingsScreen` instead.
 
 ## Talking to Hermes
 

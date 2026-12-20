@@ -78,13 +78,25 @@ final class SettingsScreen extends Screen implements Gateway.Listener {
         addToGroup(hermes, infoRow("Hermes's model", model == null ? "Not set" : model,
             v -> ModelSetup.show(a, hermesAgent, this::refresh)));
         addToGroup(hermes, infoRow("Every provider Hermes knows", null, v -> ModelSetup.everything(a, hermesAgent, this::refresh)));
+        if (Lemux.installed()) {
+            addToGroup(hermes, infoRow("Check for updates", "Upgrade Hermes via apt", v -> updateHermes()));
+        }
+        addToGroup(hermes, switchRow("Share anonymous usage stats", "Coarse counts sent to Nous daily. Never chats or files.",
+            Lemux.telemetryEnabled(Agents.config(Agents.DEFAULT)), on -> {
+                Lemux.settleTelemetry(Agents.config(Agents.DEFAULT), on, false);
+                for (Agents.Agent ag : Agents.list(a)) {
+                    if (!ag.isDefault()) Lemux.settleTelemetry(Agents.config(ag.id), on, false);
+                }
+            }));
         mBody.addView(sectionLabel("HERMES"));
         addPadded(mBody, hermes, 0);
 
         LinearLayout term = group();
         addToGroup(term, switchRow("Extra keys", "Esc, Tab, Ctrl and arrows above the keyboard.",
             a.terminalExtraKeysShown(), on -> a.setTerminalExtraKeysShown(on)));
-        addToGroup(term, infoRow("Terminal settings", null, v -> a.openTerminalSettings()));
+        addToGroup(term, fontSizeRow());
+        addToGroup(term, switchRow("Keep screen on", "Stop the display dimming while you're in a shell.",
+            a.terminalKeepScreenOn(), on -> a.setTerminalKeepScreenOn(on)));
         addToGroup(term, infoRow("Open the terminal", null, v -> a.openTerminal(null)));
         mBody.addView(sectionLabel("TERMINAL"));
         addPadded(mBody, term, 0);
@@ -127,6 +139,73 @@ final class SettingsScreen extends Screen implements Gateway.Listener {
         row.setBackground(Ui.press(a));
         row.setOnClickListener(v -> s.toggle());
         return row;
+    }
+
+    private View fontSizeRow() {
+        LinearLayout row = Ui.row(a);
+        row.setPadding(dp(20), dp(10), dp(16), dp(10));
+        row.setMinimumHeight(dp(56));
+        LinearLayout text = Ui.column(a);
+        text.addView(Ui.text(a, 15, Ui.TEXT, "Text size"));
+        text.addView(Ui.text(a, 13, Ui.MUTED, "Terminal font size. Pinch-zoom still works."));
+        row.addView(text, Ui.weight());
+        final TextView value = Ui.mono(a, 13, Ui.TEXT2);
+        value.setText(a.terminalFontDp() + "dp");
+        value.setPadding(dp(10), 0, dp(10), 0);
+        TextView minus = stepButton("−", "Smaller text", v -> {
+            a.stepTerminalFont(false);
+            value.setText(a.terminalFontDp() + "dp");
+        });
+        TextView plus = stepButton("+", "Larger text", v -> {
+            a.stepTerminalFont(true);
+            value.setText(a.terminalFontDp() + "dp");
+        });
+        row.addView(minus, new LinearLayout.LayoutParams(dp(36), dp(36)));
+        row.addView(value);
+        row.addView(plus, new LinearLayout.LayoutParams(dp(36), dp(36)));
+        return row;
+    }
+
+    private TextView stepButton(String label, String desc, View.OnClickListener l) {
+        TextView b = Ui.semi(a, 17, Ui.TEXT, label);
+        b.setGravity(android.view.Gravity.CENTER);
+        b.setBackground(Ui.ripple(a, Ui.SURFACE2, 18, Ui.BORDER));
+        b.setContentDescription(desc);
+        b.setOnClickListener(l);
+        return b;
+    }
+
+    private void updateHermes() {
+        final TextView out = Ui.mono(a, 11.5f, Ui.TEXT2);
+        out.setText("Checking for Hermes updates…\n");
+        out.setTextIsSelectable(true);
+        out.setPadding(dp(12), dp(10), dp(12), dp(10));
+        final MaxHeightScroll scroll = new MaxHeightScroll(a, dp(320));
+        scroll.setBackground(Ui.round(a, Ui.CODE_BG, 12, 0));
+        scroll.addView(out, new FrameLayout.LayoutParams(MATCH, WRAP));
+        final android.app.Dialog d = Sheets.panel(a, "Hermes updates", "Runs apt through Lemux's retarget hook. Takes a minute if a new canary is out.",
+            scroll, "Close", null, null, null);
+        d.show();
+        a.work(() -> {
+            int code = Lemux.run(a,
+                "DEBIAN_FRONTEND=noninteractive apt-get update && apt-get install --only-upgrade -y hermes-agent",
+                line -> a.ui(() -> {
+                    out.append(line + "\n");
+                    scroll.post(() -> scroll.fullScroll(View.FOCUS_DOWN));
+                }), 20 * 60_000);
+            String v = code == 0 ? Lemux.capture(a, "hermes --version 2>/dev/null | head -n 1", 15_000) : null;
+            final int exit = code;
+            final String ver = v == null ? null : Lemux.strip(v).trim();
+            a.ui(() -> {
+                out.append(exit == 0 ? "\nDone.\n" : "\nExited with " + exit + ".\n");
+                scroll.post(() -> scroll.fullScroll(View.FOCUS_DOWN));
+                if (exit == 0) {
+                    if (ver != null && !ver.isEmpty()) mHermesVersion = ver;
+                    Gateway.get().ensure(a, true);
+                    refresh();
+                }
+            });
+        });
     }
 
     private void log() {

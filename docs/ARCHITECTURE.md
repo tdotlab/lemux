@@ -90,7 +90,7 @@ rebuilds every native dependency and fails on Android). Detail: [HERMES-ON-TERMU
 
 One activity. `LemuxActivity` (abstract, in `frontend/`) holds a stack of `Screen` objects and
 two tabs: the chat side and Termux's terminal. `TermuxActivity` is patched to extend it and
-implements the hooks (`ensureBootstrap`, session list, `openTerminalSettings`, ...). Launch flow
+implements the hooks (`ensureBootstrap`, session list, `openAppSettings`, `terminalFontDp`, `stepTerminalFont`, `terminalKeepScreenOn`, `setTerminalKeepScreenOn`, ...). Launch flow
 (`LemuxActivity.start`, around line 135): show a stored crash report if there is one, else
 Welcome(INSTALL) if `Lemux.installed()` is false (it starts the bundled install by itself), Welcome(PROVIDER)
 if no provider is configured, else Home. Welcome(PROVIDER) warms up `hermes serve` while the user
@@ -106,7 +106,7 @@ appears after a failed install.
 | `Agents` | Agents = Hermes profiles (default = Hermes itself; others under `~/.hermes/profiles/`). Look (shape, colour) lives in the app's SharedPreferences `lemux`. Providers list, per-agent `.env`, `hermes -p <id> ...` commands |
 | `Backend` | Starts and talks to `hermes serve` on 8653 (Hermes Desktop's headless backend). Session token in `~/.hermes/lemux-backend.token`, passed as `HERMES_DASHBOARD_SESSION_TOKEN=file:...`; `ensure()` waits up to 180 s for `/api/status` |
 | `ModelSetup` | All Hermes setup, native. Sign-in providers: `POST /api/providers/oauth/<id>/start`, then a device-code card (code + Open) or browser (PKCE, paste-back via `/submit`), polled with `/poll/<sid>?wait=20`. API-key providers: `/api/providers/validate`, then `PUT /api/env`. Then the model list (`/api/model/options`, recommended default marked) and `POST /api/model/set`, with Hermes's own expensive-model confirmation. "Every provider Hermes knows" lists the full catalog. Non-default agents pass `profile=`. CLI fallbacks remain if the backend won't start |
-| `HomeScreen`, `ChatScreen`, `AgentScreen`, `CreateScreen`, `WelcomeScreen`, `FilesScreen`, `FileEditScreen`, `SettingsScreen`, `CrashScreen` | The pages |
+| `HomeScreen`, `ChatScreen`, `ChatDrawer`, `AgentScreen`, `CreateScreen`, `WelcomeScreen`, `FilesScreen`, `FileEditScreen`, `ChannelsScreen`, `SkillsScreen`, `RoutinesScreen`, `SettingsScreen`, `CrashScreen` | The pages and left chat drawer |
 | `Composer`, `SendView`, `MicView`, `WaveView`, `Dictation` | Message box, attach tray (photos, camera, files, agent files), voice to text |
 | `Files`, `ImageViewer` | Attachments out (block `[Attached files]` appended to the message, history turns it back into chips); images and documents coming back; open/share via the FileProvider |
 | `BotView`, `Shapes` | The 12 bot shapes, shared pill-eye face, breathing/glance/blink/hop animation; Motion switch in Settings |

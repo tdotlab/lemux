@@ -20,7 +20,7 @@ final class Runs {
 
     /** One tool call or note inside a turn. */
     static final class Step {
-        String tool, preview;
+        String tool, preview, output;
         boolean done, failed;
         long started, ended;
     }
@@ -155,6 +155,27 @@ final class Runs {
         }, "lemux-stop").start();
     }
 
+    static void steer(final Run r, final String text, final Runnable onAccepted, final Lemux.Lines onError) {
+        if (r == null || r.done || r.runId == null || text == null || text.trim().isEmpty()) return;
+        final String runId = r.runId, clean = text.trim();
+        new Thread(() -> {
+            try {
+                Hermes.steer(r.profile, runId, clean);
+                sMain.post(() -> {
+                    Step s = new Step();
+                    s.preview = "Steered: " + clean;
+                    s.done = true;
+                    s.started = s.ended = System.currentTimeMillis();
+                    r.steps.add(s);
+                    changed(r, true);
+                    if (onAccepted != null) onAccepted.run();
+                });
+            } catch (Exception e) {
+                if (onError != null) sMain.post(() -> onError.line(e.getMessage()));
+            }
+        }, "lemux-steer").start();
+    }
+
     /** once, session, always or deny. */
     static void approve(final Run r, final String choice, final Lemux.Lines onError) {
         if (r == null || r.approval == null) return;
@@ -202,7 +223,9 @@ final class Runs {
                     s.started = System.currentTimeMillis();
                     r.steps.add(s);
                 }
-                if (s.preview == null || s.preview.isEmpty()) s.preview = preview(d);
+                String prev = preview(d);
+                if (s.preview == null || s.preview.isEmpty()) s.preview = prev;
+                else if (!prev.isEmpty() && !prev.equals(s.preview)) s.output = prev;
                 s.done = true;
                 s.failed = name.equals("tool.failed");
                 s.ended = System.currentTimeMillis();

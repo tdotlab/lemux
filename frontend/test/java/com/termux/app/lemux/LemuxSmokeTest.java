@@ -59,7 +59,10 @@ public class LemuxSmokeTest {
         @Override protected void switchTerminalSession(int i) {}
         @Override protected void closeTerminalSession(int i) {}
         @Override protected void renameTerminalSession(int i, String name) {}
-        @Override protected void openTerminalSettings() {}
+        @Override protected int terminalFontDp() { return 9; }
+        @Override protected void stepTerminalFont(boolean larger) {}
+        @Override protected boolean terminalKeepScreenOn() { return false; }
+        @Override protected void setTerminalKeepScreenOn(boolean on) {}
         @Override protected boolean terminalExtraKeysShown() { return true; }
         @Override protected void setTerminalExtraKeysShown(boolean shown) {}
         @Override protected void newTerminalSession() {}
@@ -126,6 +129,8 @@ public class LemuxSmokeTest {
 
     private static String body(String path) {
         if (path.equals("/health")) return "{\"status\":\"ok\"}";
+        if (path.endsWith("/messages")) return "{\"data\":[{\"role\":\"user\",\"content\":\"hi\",\"timestamp\":1766100000},{\"role\":\"assistant\",\"content\":\"hello\",\"timestamp\":1766100002}]}";
+        if (path.endsWith("/api/jobs")) return "{\"jobs\":[{\"id\":\"j1\",\"name\":\"Morning brief\",\"schedule_display\":\"0 8 * * *\",\"enabled\":true,\"state\":\"active\"}]}";
         if (path.endsWith("/api/sessions")) return "{\"data\":["
             + "{\"id\":\"lemux-main\",\"title\":null,\"last_active\":" + (System.currentTimeMillis() / 1000 - 30) + "},"
             + "{\"id\":\"s2\",\"title\":\"Groceries\",\"preview\":\"eggs\",\"started_at\":1766000000,\"source\":\"telegram\"},"
@@ -146,6 +151,10 @@ public class LemuxSmokeTest {
         if (path.equals("/api/providers/validate")) return "{\"ok\":true,\"reachable\":true,\"message\":\"ok\"}";
         if (path.equals("/api/env") && method.equals("PUT")) return "{\"ok\":true}";
         if (path.equals("/api/model/set")) return "{\"ok\":true}";
+        if (path.equals("/api/messaging/platforms")) return "{\"platforms\":[{\"id\":\"telegram\",\"name\":\"Telegram\",\"description\":\"Bot token\",\"enabled\":false,\"configured\":false,\"state\":\"not_configured\",\"env_vars\":[]}]}";
+        if (path.equals("/api/skills")) return "[{\"name\":\"weather\",\"description\":\"Checks weather\",\"category\":\"general\",\"enabled\":true},{\"name\":\"apple-notes\",\"description\":\"macOS notes\",\"category\":\"apple\",\"enabled\":true}]";
+        if (path.equals("/api/skills/toggle")) return "{\"ok\":true}";
+        if (path.equals("/api/skills/hub/official")) return "{\"skills\":[{\"name\":\"daily-brief\",\"identifier\":\"official/productivity/daily-brief\",\"description\":\"Daily summary\",\"installed\":false}]}";
         return "{}";
     }
 
@@ -275,6 +284,85 @@ public class LemuxSmokeTest {
         Assert.assertTrue(mCalls.toString(), called("POST /api/model/set {\"scope\":\"main\",\"provider\":\"anthropic\",\"model\":\"claude-opus-5-5\"}"));
         Assert.assertTrue("top is " + a.top(), a.top() instanceof HomeScreen);
         c.pause().stop().destroy();
+    }
+
+    /** Regression guard for the 0.3.0 blank-chat bug (bare View spacer expanding under AT_MOST). */
+    @Test
+    public void chatComposerDoesNotCrushTranscript() throws Exception {
+        signedIn();
+        ActivityController<TestActivity> c = Robolectric.buildActivity(TestActivity.class).setup();
+        idle(2000);
+        TestActivity a = c.get();
+        ChatScreen chat = new ChatScreen(a, Agents.DEFAULT, Agents.mainChat(a, Agents.DEFAULT), null);
+        a.push(chat);
+        idle(1000);
+        android.view.View decor = a.getWindow().getDecorView();
+        decor.measure(
+            android.view.View.MeasureSpec.makeMeasureSpec(1080, android.view.View.MeasureSpec.EXACTLY),
+            android.view.View.MeasureSpec.makeMeasureSpec(2340, android.view.View.MeasureSpec.EXACTLY));
+        decor.layout(0, 0, 1080, 2340);
+        androidx.recyclerview.widget.RecyclerView rv = findType(decor, androidx.recyclerview.widget.RecyclerView.class);
+        Assert.assertNotNull("chat RecyclerView missing", rv);
+        Assert.assertTrue("RecyclerView crushed to " + rv.getHeight() + "px", rv.getHeight() > 1000);
+        android.view.View comp = chat.composer().mView;
+        Assert.assertTrue("Composer stretched to " + comp.getHeight() + "px", comp.getHeight() < 500);
+        c.pause().stop().destroy();
+    }
+
+    /** Every core management surface opens natively without falling back to the terminal. */
+    @Test
+    public void nativeScreensNeverOpenTerminal() throws Exception {
+        signedIn();
+        File notes = new File(mHome, "notes");
+        write(new File(notes, "hello.md"), "# Hello\n");
+        ActivityController<TestActivity> c = Robolectric.buildActivity(TestActivity.class).setup();
+        idle(1500);
+        TestActivity a = c.get();
+        a.push(new FilesScreen(a, Agents.DEFAULT, notes));
+        idle(300);
+        Assert.assertFalse(a.onTerminal());
+        a.push(new SkillsScreen(a, Agents.DEFAULT));
+        idle(500);
+        Assert.assertFalse(a.onTerminal());
+        a.push(new RoutinesScreen(a, Agents.DEFAULT));
+        idle(500);
+        Assert.assertFalse(a.onTerminal());
+        a.push(new ChannelsScreen(a, Agents.DEFAULT));
+        idle(500);
+        Assert.assertFalse(a.onTerminal());
+        a.push(new SettingsScreen(a));
+        idle(500);
+        Assert.assertFalse(a.onTerminal());
+        c.pause().stop().destroy();
+    }
+
+    @Test
+    public void healInstalledSettlesTelemetry() throws Exception {
+        signedIn();
+        ActivityController<TestActivity> c = Robolectric.buildActivity(TestActivity.class).setup();
+        idle(500);
+        Lemux.healInstalled(c.get());
+        String cfg = Lemux.readText(Agents.config(Agents.DEFAULT));
+        Assert.assertNotNull(cfg);
+        Assert.assertTrue("missing offer_version: 2 in " + cfg, cfg.contains("offer_version: 2"));
+        Assert.assertFalse(Lemux.telemetryEnabled(Agents.config(Agents.DEFAULT)));
+        // Opting in stays sticky across subsequent healInstalled calls.
+        Assert.assertTrue(Lemux.settleTelemetry(Agents.config(Agents.DEFAULT), true, false));
+        Lemux.healInstalled(c.get());
+        Assert.assertTrue(Lemux.telemetryEnabled(Agents.config(Agents.DEFAULT)));
+        c.pause().stop().destroy();
+    }
+
+    private static <T extends android.view.View> T findType(android.view.View v, Class<T> cls) {
+        if (cls.isInstance(v)) return cls.cast(v);
+        if (v instanceof android.view.ViewGroup) {
+            android.view.ViewGroup g = (android.view.ViewGroup) v;
+            for (int i = 0; i < g.getChildCount(); i++) {
+                T found = findType(g.getChildAt(i), cls);
+                if (found != null) return found;
+            }
+        }
+        return null;
     }
 
     private boolean called(String call) {

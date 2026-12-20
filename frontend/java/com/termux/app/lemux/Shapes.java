@@ -193,6 +193,13 @@ final class Shapes {
         ICONS.put("user", "O12 8 4M4 21C4 17 7.6 14 12 14C16.4 14 20 17 20 21");
         ICONS.put("spark", "M12 3L13.9 9.1L20 11L13.9 12.9L12 19L10.1 12.9L4 11L10.1 9.1Z");
         ICONS.put("stop", "M7 7H17V17H7Z");
+        ICONS.put("menu", "M4 7H20M4 12H15M4 17H20");
+        ICONS.put("clock", "O12 12 9M12 7V12L15.5 14");
+        ICONS.put("globe", "O12 12 9M3 12H21M12 3C14.5 5.5 16 8.6 16 12C16 15.4 14.5 18.5 12 21C9.5 18.5 8 15.4 8 12C8 8.6 9.5 5.5 12 3Z");
+        ICONS.put("branch", "O6 6 2.5O6 18 2.5O18 9 2.5M6 8.5V15.5M18 11.5C18 14.5 15 15 11 15H6");
+        ICONS.put("trash", "M4 7H20M9 7V4H15V7M6 7L7 20H17L18 7");
+        ICONS.put("refresh", "M20 5V11H14M4 19V13H10M5.5 9A7.5 7.5 0 0 1 18 7.5L20 11M18.5 15A7.5 7.5 0 0 1 6 16.5L4 13");
+        ICONS.put("share", "O18 5 3O6 12 3O18 19 3M8.59 13.51L15.42 17.49M15.41 6.51L8.59 10.49");
     }
 
     static synchronized Path iconPath(String name) {

@@ -300,6 +300,7 @@ final class Agents {
         Lemux.writeText(memory(agent.id), "");
         String user = Lemux.readText(user(DEFAULT));
         Lemux.writeText(user(agent.id), user == null ? "" : user);
+        Lemux.settleTelemetry(config(agent.id), Lemux.telemetryEnabled(config(DEFAULT)), false);
         save(c, agent);
         return null;
     }
