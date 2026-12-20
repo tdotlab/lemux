@@ -80,6 +80,25 @@ needed two fixes first, see [DECISIONS.md](DECISIONS.md). One caveat: if apt eve
 `termux-am`, the hook swaps the name in its dex but
 doesn't recompute the checksums the way `apk/rename-bootstrap.py` does, so `am` could break.
 
+## Gateway extras: `hermes-extra`
+
+Hermes installs a messaging platform's packages lazily, at gateway start or in `hermes setup`.
+On Android that path is broken: it re-syncs the whole dependency set into a fresh environment,
+PyPI has no phone wheels for pillow-heif, cryptography, cffi, pydantic-core, jiter, watchfiles,
+httptools or psutil, and uv tries to compile them all. With no compiler it fails on the first
+one; even with `pkg install libheif clang rust` and `C_INCLUDE_PATH`/`CC` set it still fails
+(found on the phone 2026-12-20, Telegram). The packaged venv already has every one of those,
+prebuilt by Nous.
+
+`prefix/bin/hermes-extra NAME...` installs only the extra's own packages into the packaged venv
+with Hermes's bundled uv (`lib/hermes-agent/tools/uv$PREFIX/bin/uv`), reads the pins from the
+installed `pyproject.toml`, holds every installed package at its version, and turns optional C
+speedups off (`TORNADO_EXTENSION=0`, `AIOHTTP_NO_EXTENSIONS=1`, ...). Discord's `[voice]` is
+dropped because PyNaCl compiles. Once the package imports, the gateway's own check passes and it
+never starts the rebuild. `get-hermes` runs `hermes-extra telegram` after installing Hermes.
+Checked in emulation: `telegram` and `slack` install and the Telegram adapter's
+`telegram_deps_present()` returns True. A `hermes update` that re-syncs may need it rerun.
+
 ## Testing without a phone
 
 `test/emu/emu.sh` runs the official `termux/termux-docker:aarch64` image under qemu-user on

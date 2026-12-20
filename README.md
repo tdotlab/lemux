@@ -15,6 +15,8 @@ Tenrex's published bootstrap; on first launch it offers to install Hermes (`get-
 about 200 MB). The whole path, bootstrap to a running `hermes`, passes in emulation, and on
 2026-12-20 the first build (`hermit-0.1.0`) passed on a real arm64 phone: Hermes 0.23.6
 canary started in the app and answered a chat turn through the Nous provider.
+Its gateway could not add Telegram (Hermes compiles every native dependency on Android);
+`hermit-0.1.1` adds `hermes-extra` and installs Telegram support with Hermes.
 
 **Hermes under any app package**: Nous's official aarch64 Termux build installs through apt,
 retargeted on the fly, and completes a real agent turn with a terminal tool call (emulated).
@@ -30,6 +32,7 @@ Next: tool calls on the phone (terminal, Node, ffmpeg), then Lemux proper (`com.
 | `prefix/etc/apt/apt.conf.d/99lmxlab-retarget` | apt hook that retargets every package before dpkg |
 | `prefix/etc/apt/sources.list.d/hermes-agent.list`, `prefix/etc/apt/keyrings/hermes-agent.asc` | Nous's canary repo and its signing key |
 | `prefix/bin/get-hermes`, `prefix/etc/profile.d/99-get-hermes.sh` | First-run Hermes install and the login prompt that offers it |
+| `prefix/bin/hermes-extra` | Adds a gateway extra (telegram, slack, ...) to Hermes's venv without compiling; see HERMES-ON-TERMUX |
 | `apk/` | Hermit APK assembly: bootstrap rename and fixes, `prefix/` merge, Termux app build; inputs in `apk/apk.env` |
 | `.github/workflows/apk.yml` | CI: push builds the APK as an artifact, a manual run also publishes a prerelease |
 | `test/emu/emu.sh` | Emulated arm64 `com.lmxlab` prefix in Docker, Hermes install, smoke test |

@@ -1,0 +1,60 @@
+#!/data/data/com.lmxlab/files/usr/bin/bash
+# hermes-extra NAME...: add Hermes optional extras (telegram, slack, discord, ...) to the
+# packaged venv without a compiler.
+#
+# Hermes's own lazy install (gateway start, hermes setup) re-syncs the whole dependency set
+# into a fresh environment. On Android nothing on PyPI is prebuilt for the phone, so it tries
+# to compile pillow-heif, cryptography, pydantic-core and friends from source and fails with
+# no clang or Rust. The packaged venv already holds those, built by Nous. This installs only
+# the extra's own packages into it, with Hermes's bundled uv and Hermes's own pins, keeps
+# every installed package where it is, and turns optional C speedups off.
+set -euo pipefail
+PREFIX=${PREFIX:-/data/data/com.lmxlab/files/usr}
+HA=$PREFIX/lib/hermes-agent
+PY=$HA/venv/bin/python
+UV=$HA/tools/uv$PREFIX/bin/uv
+[ -x "$UV" ] || UV=$(command -v uv || true)
+if [ $# -eq 0 ] || [ "$1" = -h ] || [ "$1" = --help ]; then
+	echo "usage: hermes-extra NAME...   e.g. hermes-extra telegram"
+	exit 2
+fi
+if [ ! -x "$PY" ] || [ -z "$UV" ]; then
+	echo "Hermes is not installed (no $PY or uv). Run get-hermes first." >&2
+	exit 1
+fi
+tmp=$(mktemp -d "${TMPDIR:-$PREFIX/tmp}/hermes-extra.XXXXXX")
+trap 'rm -rf "$tmp"' EXIT
+# The extra's requirements, read from the installed pyproject so the pins match this Hermes.
+# hermes-agent[x] self-references expand; discord's [voice] needs PyNaCl, which compiles.
+"$PY" -I - "$HA/app/pyproject.toml" "$@" >"$tmp/req.txt" <<'PY'
+import re, sys, tomllib
+extras = tomllib.load(open(sys.argv[1], "rb"))["project"]["optional-dependencies"]
+out, seen = [], set()
+def add(name):
+    if name in seen:
+        return
+    if name not in extras:
+        sys.exit(f"hermes-extra: no extra named {name!r}. Known: {', '.join(sorted(extras))}")
+    seen.add(name)
+    for req in extras[name]:
+        self_ref = re.match(r"hermes-agent\[([^\]]+)\]", req)
+        if self_ref:
+            for sub in self_ref.group(1).split(","):
+                add(sub.strip())
+        else:
+            out.append(req.replace("discord.py[voice]", "discord.py"))
+for name in sys.argv[2:]:
+    add(name)
+print("\n".join(dict.fromkeys(out)))
+PY
+if [ ! -s "$tmp/req.txt" ]; then
+	echo "Nothing to install for: $*"
+	exit 0
+fi
+# Pin what is already there (plain name==version lines; URL installs stay out of it).
+"$UV" pip freeze --python "$PY" | grep -E '^[A-Za-z0-9_.-]+==' >"$tmp/keep.txt" || true
+echo "Installing into Hermes: $(tr '\n' ' ' <"$tmp/req.txt")"
+TORNADO_EXTENSION=0 AIOHTTP_NO_EXTENSIONS=1 YARL_NO_EXTENSIONS=1 MULTIDICT_NO_EXTENSIONS=1 \
+FROZENLIST_NO_EXTENSIONS=1 PROPCACHE_NO_EXTENSIONS=1 UV_LINK_MODE=copy \
+	"$UV" pip install --python "$PY" --requirements "$tmp/req.txt" --constraints "$tmp/keep.txt"
+echo "Done. Restart the gateway to pick it up: hermes gateway restart"

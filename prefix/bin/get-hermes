@@ -14,8 +14,11 @@ echo "Installing Hermes: about 200 MB to download, 900 MB on disk, a few minutes
 apt-get update || echo "Some package lists did not update; trying anyway."
 if apt-get install -y hermes-agent; then
 	mkdir -p "${mark%/*}" && touch "$mark"
+	# Hermes's own lazy install of the Telegram extra rebuilds every native dependency from
+	# source on Android and fails; hermes-extra adds just the extra's packages instead.
+	hermes-extra telegram || echo "Telegram support did not install; run: hermes-extra telegram"
 	echo
-	echo "Hermes is in. Next: hermes setup"
+	echo "Hermes is in. Next: hermes setup. For Slack or Discord first: hermes-extra slack"
 else
 	echo
 	echo "Hermes did not install. Run get-hermes to try again."
