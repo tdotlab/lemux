@@ -57,6 +57,10 @@ final class Gateway {
         new Thread(() -> {
             try {
                 run(app, restart);
+            } catch (Throwable e) {
+                // Never take the app down from here: report it on the card instead.
+                log(String.valueOf(e));
+                set(State.FAILED, "Lemux hit a bug starting Hermes: " + e);
             } finally {
                 synchronized (Gateway.this) { mBusy = false; }
             }

@@ -50,6 +50,14 @@ cp -r "$RES/." app/src/main/res/
 if [ -n "${FRONT:-}" ]; then
     cp -r "$FRONT/java/." app/src/main/java/
     cp -r "$FRONT/res/." app/src/main/res/
+    # JVM smoke tests (Robolectric); only run when GRADLE_TASKS asks for them.
+    cp -r "$FRONT/test/java/." app/src/test/java/
+    sed -i 's/org.robolectric:robolectric:4.10"/org.robolectric:robolectric:4.14.1"/' app/build.gradle
+    # Robolectric fetches its android-all jar from Maven Central at test time; behind a proxy, point
+    # ROBOLECTRIC_DEPS at a folder holding it (see docs/TESTING.md).
+    if [ -n "${ROBOLECTRIC_DEPS:-}" ]; then
+        printf '\nandroid { testOptions { unitTests.all { systemProperty "robolectric.offline", "true"; systemProperty "robolectric.dependency.dir", "%s" } } }\n' "$ROBOLECTRIC_DEPS" >> app/build.gradle
+    fi
     mkdir -p app/src/main/assets
     cp -r "$FRONT/assets/." app/src/main/assets/
     python3 "$FRONT/patch-termux.py" .
@@ -96,7 +104,9 @@ fi
 
 # The native build does not notice a changed .incbin file and would keep an old bootstrap.
 rm -rf app/build app/.cxx
-./gradlew --no-daemon --console=plain :app:assembleDebug
+GRADLE_TASKS=${GRADLE_TASKS:-:app:assembleDebug}
+eval ./gradlew --no-daemon --console=plain "$GRADLE_TASKS"
+[ "$GRADLE_TASKS" = ":app:assembleDebug" ] || exit 0
 python3 - app/build/outputs/apk/debug/*"$ABI".apk "lib/$ABI/libtermux-bootstrap.so" "$BOOTSTRAP" <<'PY'
 import sys, zipfile
 apk, lib, bootstrap = sys.argv[1:]

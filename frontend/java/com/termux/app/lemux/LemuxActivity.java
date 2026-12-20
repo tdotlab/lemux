@@ -64,6 +64,7 @@ public abstract class LemuxActivity extends androidx.appcompat.app.AppCompatActi
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        Crash.install(this);
         mPrefs = getSharedPreferences("lemux", MODE_PRIVATE);
         Ui.init(this);
         if (Build.VERSION.SDK_INT >= 21) {
@@ -130,6 +131,8 @@ public abstract class LemuxActivity extends androidx.appcompat.app.AppCompatActi
     private void afterBootstrap() {
         try { startBackgroundService(); } catch (Exception ignored) {}
         mStarted = true;
+        String crash = Crash.last(this);
+        if (crash != null) { setRoot(new CrashScreen(this, crash)); return; }
         route();
     }
 
@@ -378,7 +381,16 @@ public abstract class LemuxActivity extends androidx.appcompat.app.AppCompatActi
     }
 
     /** Runs work off the main thread. */
-    void work(Runnable r) { new Thread(r, "lemux-work").start(); }
+    void work(Runnable r) {
+        new Thread(() -> {
+            try { r.run(); }
+            catch (Throwable e) {
+                // A bug in background work shouldn't kill the app; say so and keep the trace.
+                android.util.Log.e("Lemux", "background work failed", e);
+                ui(() -> toast("Lemux hit a bug: " + e));
+            }
+        }, "lemux-work").start();
+    }
 
     /** Runs on the main thread if the activity is still alive. */
     void ui(Runnable r) {

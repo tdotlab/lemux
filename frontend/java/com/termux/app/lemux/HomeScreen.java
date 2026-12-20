@@ -369,7 +369,7 @@ final class HomeScreen extends Screen implements Gateway.Listener, Runs.Listener
         }
         if (more > 0) {
             final View r = treeRow(ag, true);
-            LinearLayout inner = (LinearLayout) ((FrameLayout) r).getChildAt(1);
+            LinearLayout inner = (LinearLayout) r.getTag();
             inner.addView(Ui.text(a, 14, Ui.MUTED, more + " more chats"), Ui.weight());
             r.setOnClickListener(v -> { mExpanded.add(ag.id); render(); });
             rows.addView(r);
@@ -399,13 +399,15 @@ final class HomeScreen extends Screen implements Gateway.Listener, Runs.Listener
         LinearLayout inner = Ui.row(a);
         inner.setPadding(dp(58), 0, dp(16), 0);
         f.addView(inner, new FrameLayout.LayoutParams(MATCH, MATCH));
+        // Callers fill the row through the tag; 0.2.0 cast child 1 (the tick) and crashed every launch.
+        f.setTag(inner);
         f.setLayoutParams(new LinearLayout.LayoutParams(MATCH, dp(46)));
         return f;
     }
 
     private View chatRow(final Agents.Agent ag, final String id, final JSONObject s, final boolean isMain, boolean last) {
         View r = treeRow(ag, last);
-        LinearLayout inner = (LinearLayout) ((FrameLayout) r).getChildAt(1);
+        LinearLayout inner = (LinearLayout) r.getTag();
         boolean running = Runs.isRunning(ag.id, id);
         boolean unread = s != null && Runs.unread(a, ag.id, id);
         if (isMain) {

@@ -62,10 +62,9 @@ final class WelcomeScreen extends Screen {
     void onShow() {
         if (!a.started()) return;
         if (mState == INSTALL && !mInstalling && Lemux.installed()) { a.route(); return; }
-        if (mState == PROVIDER && mWentToTerminal) {
-            if (Agents.configured(a)) { a.goHome(); return; }
-            render();
-        }
+        // Signed in some other way (the terminal tab, a restored ~/.hermes): skip the picker.
+        if (mState == PROVIDER && Agents.configured(a)) { a.goHome(); return; }
+        if (mState == PROVIDER && mWentToTerminal) render();
     }
 
     private void render() {

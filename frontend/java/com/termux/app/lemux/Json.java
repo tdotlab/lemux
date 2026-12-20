@@ -12,8 +12,9 @@ final class Json {
     }
 
     /** optString that treats JSON null as missing. */
+    /** The string at key, or "" when it's missing or JSON null. Never null: every caller relies on that. */
     static String str(JSONObject o, String key) {
-        if (o == null || !o.has(key) || o.isNull(key)) return null;
+        if (o == null || !o.has(key) || o.isNull(key)) return "";
         return o.optString(key);
     }
 
