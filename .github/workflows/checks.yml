@@ -1,5 +1,7 @@
-# Checks a branch without building or publishing anything a phone could install: lint and the
-# Robolectric walk (frontend/test) of Lemux as apk/build-app.sh assembles it.
+# Checks a branch without publishing anything: lint and the Robolectric walk (frontend/test) of Lemux
+# as apk/build-app.sh assembles it, then the app itself on an emulator with a stand-in for Hermes
+# (checks/walk.py). The pictures it takes are printed into the log as small JPEGs in base64;
+# checks/shots.py turns a log back into files.
 name: Checks
 on:
   push:
@@ -48,3 +50,38 @@ jobs:
                   for bad in list(t.findall("failure")) + list(t.findall("error")):
                       print("\nFAILED", t.get("name"), "\n", "\n".join((bad.text or "").splitlines()[:25]))
           PY
+
+  walk:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        what: [fresh, update]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Tools
+        run: bash checks/tools.sh
+      - name: Build
+        run: |
+          bash checks/build.sh new.apk
+          if [ ${{ matrix.what }} = update ]; then
+            git worktree add old efb6123
+            SRC=$PWD/old bash checks/build.sh old.apk
+          fi
+      - name: Emulator
+        run: bash checks/emulator.sh 35
+      - name: Walk
+        run: |
+          python3 checks/fake_hermes.py calls.log &
+          sleep 1
+          old=; [ ${{ matrix.what }} = update ] && old=old.apk
+          SHOTS=shots timeout 1200 python3 -u checks/walk.py ${{ matrix.what }} $old new.apk
+      - name: Pictures
+        if: always()
+        run: |
+          grep -a 'chat/stream\|api/model/set' calls.log | cut -c1-300 || true
+          adb logcat -d 2>/dev/null | grep -i ' E .*lemux\|AndroidRuntime' | tail -40 || true
+          python3 checks/shots.py pack shots
