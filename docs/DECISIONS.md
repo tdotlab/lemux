@@ -57,7 +57,7 @@ Termux lane, the fallback is building from Hermes's `scripts/termux/`.
 
 **No Compose, no XML layouts (2026-12-20).** The native front end is views built in Java 8 code
 so it compiles inside the termux-app Gradle project with only what Termux ships (AndroidX,
-RecyclerView, Markwon), no new dependencies, and works at minSdk 21.
+RecyclerView, Markwon), no new dependencies, and works at minSdk 21 (24 since 0.6).
 
 **Design pass 3 is the foundation (2026-12-19).** Lean on the Hermes mobile app's layout but
 cleaner: near-black monochrome, colour only from each agent. Pass 2 (moss palette, Figtree, tab bar,
@@ -87,3 +87,23 @@ OAuth (device code and PKCE), key validation, `.env` writes, the model catalog w
 and model selection with Hermes's own expensive-model guard. Lemux calls it on 127.0.0.1:8653 with its own
 session token. Every Hermes provider works natively with no Lemux-side provider logic to keep in sync, and
 no part of Hermes is stripped. The CLI paths stay as fallbacks if the backend does not come up.
+
+**One app, not Termux with a chat on top (2026-12-21).** The maintainer: it "still really feels like
+it's a Termex clone with Hermes pasted on top"; strip Termux down if needed; other things must still
+run in the background, "a working computer", straight on Android's kernel. So Termux's activity,
+installer, settings, help, plugin service and extra activities are deleted from the build, and Lemux
+owns first launch, the notification, errors and updates. Kept: the emulator, the service, packages,
+`sharedUserId` and the activity's class name. The `termux-*` commands stay because packages call
+them; `lemux` is the name people see. Dropped with the plugin service: Termux:Tasker and other apps
+running commands in Lemux.
+
+**minSdk 24 (2026-12-21).** Android 5 and 6 can't run the current packages, so carrying their code
+paths bought nothing.
+
+**The Linux side is an asset, and smaller (2026-12-21).** As a native library Android kept a second,
+unpacked copy of it (150 MB). As a stored asset it is read straight from the APK. 28 packages that
+nothing uses are left out for another 268 MB.
+
+**Thinking levels are per chat and travel with the message (2026-12-21).** Hermes takes
+`model_options.reasoning` on each message, so the app keeps the choice and nothing in Hermes's
+config changes. A chat with no choice sends nothing and follows `agent.reasoning_effort`.

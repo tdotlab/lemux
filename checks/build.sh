@@ -24,7 +24,7 @@ python3 "$here/../apk/add-prefix.py" prefix.zip "$PKG" >/dev/null
 script=$SRC/apk/build-app.sh
 if ! grep -q 'WORK=' "$script"; then
     # 0.5 and earlier only knew the build container's paths, and arm64.
-    sed -E "s#^cd /home/builder\$#cd $WORK#; s#^export ANDROID_HOME=.*#true#; s#^ARCH=.*#ARCH=x86_64#; s#^ABI=.*#ABI=x86_64#" "$script" > old-build-app.sh
+    sed -E "s#^cd /home/builder\$#cd $WORK#; s#^export ANDROID_HOME=.*#true#; s#^ARCH=.*#ARCH=x86_64#; s#^ABI=.*#ABI=x86_64#; s#for other in arm i686 x86_64#for other in arm i686 aarch64#" "$script" > old-build-app.sh
     script=$PWD/old-build-app.sh
 fi
 ARCH=x86_64 ABI=x86_64 WORK=$WORK BOOTSTRAP=$PWD/bootstrap-x86_64.zip PREFIX_ZIP=$PWD/prefix.zip HERMES_DEB=$PWD/hermes-agent.deb \

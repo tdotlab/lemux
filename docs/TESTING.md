@@ -1,5 +1,21 @@
 # Testing
 
+Three layers, all in `.github/workflows/checks.yml` on every branch push: lint, the JVM smoke tests,
+and a walk through the app on an emulator. None of them runs the real Hermes or our arm64 packages;
+that takes a phone (or `test/emu`, for the packages alone).
+
+## The walk (`checks/`)
+
+`checks/walk.py` installs Lemux on an x86_64 Android 15 emulator and uses it the way someone new to it
+would: too little storage, first launch, sign-in, a chat with thinking and a tool, the drawer, the
+terminal, a background program with the app swiped away, the notification, sharing into it, a crash,
+Quit. `walk.py update` does the same to 0.5.1 and then updates it in place. It fails on anything
+missing from the screen, on a crash, and on the word Termux anywhere a person can read.
+
+What stands in: Termux's own x86_64 bootstrap for ours (arm64 only), a small `hermes-agent` package
+whose `hermes` only logs (`fake-deb.sh`), and `fake_hermes.py` answering Hermes's two APIs. Pictures
+come out of the job log: `gh api repos/tdotlab/lemux/actions/jobs/ID/logs > log; checks/shots.py unpack log shots`.
+
 ## JVM smoke tests (Robolectric)
 
 `frontend/test/java/com/termux/app/lemux/LemuxSmokeTest.java` drives `LemuxActivity` through
@@ -9,7 +25,7 @@ on the next launch, and two full native setups against a fake `hermes serve` on 
 `chatGptSignInIsNative` (device-code start, poll, recommended model, exact `/api/model/set` body,
 lands on Home and never touches the terminal) and `apiKeyIsCheckedAndSaved` (validate, `PUT /api/env`,
 model set). It caught both 0.2.0 launch crashes (a `ClassCastException` in
-`HomeScreen.chatRow` and a null session title), so run it before every APK.
+a list row and a null session title), so run it before every APK.
 
 The fake server is a raw `ServerSocket` (`serve(port)`; `com.sun.net.httpserver` was not
 usable from the test). It records every request as

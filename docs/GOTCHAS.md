@@ -7,11 +7,11 @@ Things that cost time once. Check here before debugging build or Hermes trouble.
 - The new package must be exactly 10 characters and must sort between `com.android.shell` and `com.termux` as a string, because ART rejects a dex whose string table is out of order and `termux-am`'s `am.apk` embeds the package name. `com.tnxlab` fails. `com.lmxlab`, `com.hermit`, `com.tenrex` work.
 - A same-length rename lets prebuilt binaries and `.deb`s be rewritten byte-for-byte. A different length breaks offsets; never do it.
 - If you ever rewrite a `termux-am` deb, the dex checksum and SHA-1 must be recomputed (`apk/rename-bootstrap.py` does it for the bootstrap; the apt hook's `retarget.py` does not).
-- In-place APK updates keep the old bootstrap prefix; the bootstrap zip is only extracted on first install. A fix that lives in the bootstrap (like `fix-bootstrap.py`) does nothing for existing installs. Tenrex hit this and added `libexec/cdxlab/fix-prefix.sh`; Lemux has no such healer yet. Test with a fresh install.
+- In-place APK updates keep the old bootstrap prefix; the bootstrap zip is only extracted on first install. A fix that lives in the bootstrap (like `fix-bootstrap.py`) does nothing for existing installs. Lemux's `Prefix` lays `prefix/` down again after every app update; anything outside `prefix/` that an old install needs has to be added there by hand. `checks/walk.py update` installs 0.5.1, uses it and updates.
 
 ## The shared bootstrap (`ci-bootstrap-f1cec3c`)
 
-- `dpkg-perl` Depends on `clang`, which is not installed, so `apt` refuses every install ("Unmet dependencies"). Workaround: drop `dpkg-perl` and `dpkg-scanpackages` (`DROP_PACKAGES`, `apk/fix-bootstrap.py`).
+- `dpkg-perl` Depends on `clang`, which is not installed, so `apt` refuses every install ("Unmet dependencies"). Workaround: drop `dpkg-perl` and `dpkg-scanpackages` (`DROP_PACKAGES`, `apk/fix-bootstrap.py`). Lemux drops 28 more that nothing uses; `perl` among them, so `git send-email` and the like need `pkg install perl`.
 - The second stage runs with `TERMUX_PACKAGE_MANAGER=""` and `TERMUX_PACKAGE_ARCH=""`, so no postinst runs on first launch (no editor/pager alternatives, no pyc). `fix-bootstrap.py` fills both. Root cause unfixed and unverified; the guess is termux-tools `configure.ac` testing `${VAR+set}` against exported-empty variables. Fixing it means a multi-hour rebuild in `codex-logged-in-armv7`.
 - The bootstrap needs `python3` and `git` for Hermes.
 
@@ -26,7 +26,7 @@ Things that cost time once. Check here before debugging build or Hermes trouble.
 
 ## Build and CI
 
-- Termux's `TermuxInstaller` reads the whole bootstrap zip into memory. Do not embed Hermes (870 MB) in it; it rides as a stored APK asset instead.
+- In Hermit, Termux's `TermuxInstaller` reads the whole bootstrap zip into memory, from a native library that Android unpacks and keeps a second copy of. Lemux streams both the bootstrap and Hermes from stored assets.
 - `retarget.py --deb` repacks data as gzip -1, which turns the 197 MB Hermes deb into 335 MB. The workflow re-xz's it before embedding. Keep the asset `noCompress` (`build-app.sh` appends it): aapt deflating 200 MB is slow and gains nothing on an xz payload.
 - `build-app.sh` only runs its post-build checks (bootstrap and Hermes embedded) when `GRADLE_TASKS` is exactly `:app:assembleDebug`.
 - `patch-termux.py` asserts every anchor. When upstream termux-app moves, the build fails by design; update the anchors rather than loosening the asserts. The termux-app commit is pinned.
@@ -39,11 +39,12 @@ Things that cost time once. Check here before debugging build or Hermes trouble.
 
 ## App code
 
-- 0.2.0 crashed on launch twice (a `ClassCastException` in `HomeScreen.chatRow` and a null session title). Both were invisible until a Robolectric launch test existed. Run it before every APK.
-- Java 8 source level and minSdk 21: run `:app:lintDebug` to catch calls newer than API 21. Lambdas capture only effectively-final locals; reassigning an exit code before `a.ui(() -> ...)` fails the compile.
+- 0.2.0 crashed on launch twice (a `ClassCastException` in a list row and a null session title). Both were invisible until a Robolectric launch test existed. Run it before every APK.
+- Java 8 source level and minSdk 24: run `:app:lintDebug` to catch calls newer than API 24. Lambdas capture only effectively-final locals; reassigning an exit code before `a.ui(() -> ...)` fails the compile.
 - `hermes serve` needs `HERMES_DASHBOARD_SESSION_TOKEN` (Lemux passes `file:~/.hermes/lemux-backend.token`) and the `X-Hermes-Session-Token` header on everything but `/api/status`. Calls for a non-default agent need `profile=<id>`, or they change the default agent.
 - `POST /api/model/set` can answer `confirm_required` for expensive models; resend with `confirm_expensive_model: true` only after the user agrees (`ModelSetup.apply`).
-- The terminal tab keeps Termux's own `terminal-view`; the chat never draws into it. The sessions drawer is disabled; the app's sessions sheet replaces it.
+- Text written to a terminal session before its emulator has a size is dropped, and closing one that never started would signal process 0. `Terminals.run` keeps a first command until the shell is up; `Terminals.close` checks.
+- Hermes sends only the first 500 characters of what a model thought while a turn runs (`tool.progress`, tool `_thinking`, once per answer). The whole text is in `/messages` as `reasoning` or `reasoning_content`.
 - Mockup gotcha: in the design canvas, CSS selectors do not reach SVG `<use>` clones; animate the bots' blink through a custom property (`var(--lx-blink)`), which does inherit. Only matters if the mockups are edited.
 
 ## People and process

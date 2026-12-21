@@ -8,18 +8,13 @@ names and come out as `com.lmxlab`.
 
 ## Shape
 
-One activity. `patch-termux.py` makes `TermuxActivity` extend `lemux/LemuxActivity`, moves
-Termux's own layout (terminal and extra keys) into a second tab, removes Termux's back
-handling and session drawer, and gives the terminal the app's colours, a 9dp font and a
-one-row extra-keys bar. Every anchor is asserted, so an upstream change fails the build
-instead of half-patching. `patch-manifest.py` adds `RECORD_AUDIO` (dictation) and a
-FileProvider (`<pkg>.fileprovider`, `res/xml/lmxlab_file_paths.xml`) for opening, sharing
-and camera capture.
+One activity, and no Termux screens under it. `apply.sh` runs `patch-termux.py` (deletes the parts of
+termux-app Lemux replaces, patches the rest) and `patch-manifest.py`, then copies `java/`, `res/`,
+`assets/` and `test/` in. Every anchor is asserted, so an upstream change fails the build instead of
+half-patching. What is kept and what is replaced is a table in [ARCHITECTURE.md](ARCHITECTURE.md).
 
-`LemuxActivity` keeps a stack of `Screen`s: Welcome (first run: installs the Hermes that ships in the APK, then provider setup),
-Chat (the Home root screen for the chosen Home agent's main chat, with a left `ChatDrawer` holding side chats, agent switcher, and quick surfaces; tappable header sheet to switch agents or change Home; compact composer model pill opening a grouped per-chat model picker; mid-turn steering, slash commands, expandable tool output), Agent (one agent's page: SOUL/MEMORY/USER cards, model/provider, skills, inline `Cron`, `Artifacts`, channels, approvals), Create (new agent or edit its name and look), Files (`System` with expandable folder dropdowns, `Browse` explorer with secret guard, and `Artifacts` library), FileEdit (with Share), Channels (native messaging gateway setup via `Backend`), Skills (`Installed` toggles + Skills Hub `Discover`), Routines (`Cron` full manager + run outputs), and Settings (Home agent, default model, providers, native terminal controls, in-app Hermes updates, and telemetry switch). `HomeScreen` stays in place for shared chat title/rename/delete helpers. `Ui`, `Sheets` and `Screen` hold the shared look; `BotView`/`Shapes` draw the animated bots (Motion switch in Settings, and off when the system animator scale is 0).
-
-All stock Termux `SettingsActivity` entry points are patched to open Lemux's `SettingsScreen` instead.
+`LemuxActivity` keeps a stack of `Screen`s: Welcome (first run: draws `Setup`'s progress or what stopped it, then provider setup),
+Chat (the Home root screen for the chosen Home agent's main chat, with a left `ChatDrawer` listing every agent with its side chats nested under it, opened by a swipe or the menu button; tappable header sheet to switch agents or change Home; composer pills for the model and for how long it thinks, both per chat; what the model thought in the work row, or always open; mid-turn steering, slash commands, expandable tool output), Terminal (`TerminalScreen` over `Terminals`), Agent (one agent's page: SOUL/MEMORY/USER cards, model/provider, skills, inline `Cron`, `Artifacts`, channels, approvals), Create (new agent or edit its name and look), Files (`System` with expandable folder dropdowns, `Browse` explorer with secret guard, and `Artifacts` library), FileEdit (with Share), Channels (native messaging gateway setup via `Backend`), Skills (`Installed` toggles + Skills Hub `Discover`), Routines (`Cron` full manager + run outputs), and Settings (Home agent, default model, providers, native terminal controls, in-app Hermes updates, and telemetry switch). `Chats` holds the shared chat list and rename/delete. `Ui`, `Sheets` and `Screen` hold the shared look; `BotView`/`Shapes` draw the animated bots (Motion switch in Settings, and off when the system animator scale is 0).
 
 ## Talking to Hermes
 
@@ -46,6 +41,6 @@ Only the default Hermes profile ships; more agents are made in the app (`Agents.
 The CI path is `.github/workflows/apk.yml` with `apk/lemux.env`. For a local compile, run
 `apk/build-app.sh` in `ghcr.io/termux/package-builder` (unprivileged) with `PKG=com.lmxlab
 NAME=Lemux FRONT=<frontend dir> RES=<apk/res-lemux>`; any zip works as `BOOTSTRAP` for a
-compile-only check. `:app:lintDebug` catches calls above minSdk 21. Behind a TLS proxy the
+compile-only check. `:app:lintDebug` catches calls above minSdk 24. Behind a TLS proxy the
 container needs the proxy CA in a Java truststore, and Maven Central may return 429:
 an init script pointing it at `maven-central.storage-download.googleapis.com` helps.
