@@ -78,10 +78,11 @@ jobs:
           python3 checks/fake_hermes.py calls.log &
           sleep 1
           old=; [ ${{ matrix.what }} = update ] && old=old.apk
-          SHOTS=shots timeout 1200 python3 -u checks/walk.py ${{ matrix.what }} $old new.apk
+          SHOTS=shots timeout 900 python3 -u checks/walk.py ${{ matrix.what }} $old new.apk
       - name: Pictures
         if: always()
         run: |
           grep -a 'chat/stream\|api/model/set' calls.log | cut -c1-300 || true
           adb logcat -d 2>/dev/null | grep -i ' E .*lemux\|AndroidRuntime' | tail -40 || true
+          pip install -q --break-system-packages pillow
           python3 checks/shots.py pack shots

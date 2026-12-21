@@ -22,9 +22,11 @@ def no_termux(where):
 
 def prepare():
     adb("root")
+    time.sleep(4)  # adbd restarts, and drops whatever was forwarded before
     adb("wait-for-device")
     for port in (8652, 8653):
-        adb("reverse", "tcp:%d" % port, "tcp:%d" % port)
+        adb("reverse", "tcp:%d" % port, "tcp:%d" % port, check=True)
+    print(adb("reverse", "--list"))
     for s in ("window_animation_scale", "transition_animation_scale", "animator_duration_scale"):
         sh("settings put global %s 0" % s)
     adb("uninstall", PKG)
@@ -173,7 +175,7 @@ def fresh(apk):
     time.sleep(2)
     n = ticks()
     task = re.search(r"taskId=(\d+)[^\n]*%s" % PKG, sh("am stack list")) or re.search(r"#(\d+)[^\n]*%s" % PKG, sh("dumpsys activity recents"))
-    print("task", task and task.group(1), sh("am task remove %s; am stack remove %s" % ((task.group(1),) * 2)) if task else "")
+    print("task", task and task.group(1), sh("am stack remove " + task.group(1)) if task else "")
     time.sleep(12)
     check(ticks() >= n + 8, "it keeps running with the app swiped away (%d then %d)" % (n, ticks()))
     print("notification:", notes())

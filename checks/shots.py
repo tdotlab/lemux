@@ -6,15 +6,19 @@
 """
 import base64
 import glob
+import io
 import os
 import re
-import subprocess
 import sys
 
 if sys.argv[1] == "pack":
+    from PIL import Image
     for f in sorted(glob.glob(os.path.join(sys.argv[2], "*.png"))):
-        jpg = subprocess.run(["convert", f, "-resize", "480x", "-quality", "60", "jpg:-"], capture_output=True).stdout
-        b = base64.b64encode(jpg).decode()
+        im = Image.open(f).convert("RGB")
+        im = im.resize((540, im.height * 540 // im.width), Image.LANCZOS)
+        jpg = io.BytesIO()
+        im.save(jpg, "JPEG", quality=62)
+        b = base64.b64encode(jpg.getvalue()).decode()
         name = os.path.basename(f)[:-4]
         for i in range(0, len(b), 4000):
             print("SHOT", name, b[i:i + 4000])

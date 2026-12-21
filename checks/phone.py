@@ -67,6 +67,8 @@ def expect(what, timeout=15, why=""):
         problems.append("%s not on screen%s; there was: %s" % (name, " (" + why + ")" if why else "", " | ".join(words())[:500]))
         print("MISSING", problems[-1], flush=True)
         shot("missing-%d" % len(problems))
+        if len(problems) >= 8:
+            done("stopped early")
     else:
         print("ok     ", name, flush=True)
     return b
