@@ -104,7 +104,17 @@ def fresh(apk):
     time.sleep(2)
     shot("02-setting-up")
     no_termux("setup")
-    expect("ChatGPT subscription", 240 * SLOW)
+    # Says where it is while it waits, and doesn't sit out the clock once setup has given up.
+    end = time.time() + 240 * SLOW
+    while seen("ChatGPT subscription", 1) is None and time.time() < end:
+        now = " | ".join(words())
+        print("%4d s " % (time.time() - began), now[:400], flush=True)
+        if "Try again" in now:
+            print(app("cat usr/var/log/lemux-setup.log; ls -l usr/bin/bash; usr/bin/bash --version; ldconfig 2>&1"))
+            shot("02b-setup-failed")
+            break
+        time.sleep(15)
+    expect("ChatGPT subscription", 5)
     print("setup took %d s here" % (time.time() - began))
     shot("03-provider")
     no_termux("the provider page")

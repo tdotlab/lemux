@@ -43,7 +43,7 @@ jobs:
           adb shell 'getprop ro.product.cpu.abilist; getprop ro.dalvik.vm.native.bridge; getprop ro.enable.native.bridge.exec; ls /proc/sys/fs/binfmt_misc; cat /proc/sys/fs/binfmt_misc/arm*'
           adb shell 'wm size 720x1560; wm density 280'
       - name: Walk
-        run: ON_PHONE=1 SLOW=4 SHOTS=shots timeout 2400 python3 -u checks/walk.py fresh arm.apk
+        run: ON_PHONE=1 SLOW=4 SHOTS=shots timeout 1500 python3 -u checks/walk.py fresh arm.apk
       - name: Pictures
         if: always()
         run: |
