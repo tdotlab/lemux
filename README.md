@@ -1,18 +1,17 @@
 # Lemux
 
-A Termux-based Android app that runs [Hermes Agent](https://github.com/NousResearch/hermes-agent)
-natively, the Hermes sibling of Tenrex. Package `com.lmxlab`, so it installs beside Tenrex
-and Termux.
+An Android app that is a chat with [Hermes](https://github.com/NousResearch/hermes-agent) agents and
+a working Linux computer in one. Hermes, a real shell and thousands of packages run straight on
+Android's own kernel, with no container and no root, and keep running with the app closed. It is
+built on [Termux](https://github.com/termux/termux-app). Package `com.lmxlab`, arm64.
 
 ## Status
 
-**Lemux 0.5.1** is the cohesive app: Hermes ships inside the APK and installs itself offline on
-first launch; the main chat is Home (default: Hermes), side chats sit in a slide-in `ChatDrawer`,
-a compact composer model pill opens a grouped per-chat model picker, cron jobs live inline in the
-agent profile, and `Files` combines expandable `System` folder dropdowns, a `Browse` explorer, and
-an `Artifacts` library. Provider/OAuth setup, messaging channels (Telegram, Discord, Slack, ...),
-skills (with Skills Hub), and cron are all native screens — no routine flow sends you to the
-terminal. Full state and next steps: [docs/STATUS.md](docs/STATUS.md). How it is put together: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+**0.6.0** makes it one app: the main chat is home, the terminal is one of its pages, a drawer lists
+every agent with its chats, and what a model thinks can be seen and set. Hermes ships inside the APK
+and installs offline on first launch. Providers, channels (Telegram, Discord, Slack, ...), skills and
+scheduled jobs are native screens. Full state and next steps: [docs/STATUS.md](docs/STATUS.md). How
+it is put together: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
 Also here:
 
@@ -30,7 +29,7 @@ Its gateway could not add Telegram (Hermes compiles every native dependency on A
 retargeted on the fly, and completes a real agent turn with a terminal tool call (emulated).
 Details and caveats in [docs/HERMES-ON-TERMUX.md](docs/HERMES-ON-TERMUX.md).
 
-Next: Lemux 0.4.0 on a real phone, then tool calls there (terminal, Node, ffmpeg). Plan: [docs/ROADMAP.md](docs/ROADMAP.md).
+Plan: [docs/ROADMAP.md](docs/ROADMAP.md).
 
 ## Documentation
 
@@ -51,11 +50,13 @@ Next: Lemux 0.4.0 on a real phone, then tool calls there (terminal, Node, ffmpeg
 | `prefix/libexec/lmxlab/retarget.py` | Streaming `com.termux` to `com.lmxlab` rewrite for files, debs and whole trees |
 | `prefix/etc/apt/apt.conf.d/99lmxlab-retarget` | apt hook that retargets every package before dpkg |
 | `prefix/etc/apt/sources.list.d/hermes-agent.list`, `prefix/etc/apt/keyrings/hermes-agent.asc` | Nous's canary repo and its signing key |
-| `prefix/bin/get-hermes`, `prefix/etc/profile.d/99-get-hermes.sh` | First-run Hermes install and the login prompt that offers it |
+| `prefix/bin/get-hermes`, `prefix/etc/profile.d/99-get-hermes.sh` | Hermes from Nous's repo, and Hermit's login prompt that offers it |
+| `prefix/bin/lemux` | The phone's side of the terminal: storage, keep awake, open, share |
 | `prefix/bin/hermes-extra` | Adds a gateway extra (telegram, slack, ...) to Hermes's venv without compiling; see HERMES-ON-TERMUX |
-| `frontend/` | Lemux's native screens (Java) and the patchers that fold them into TermuxActivity; see docs/FRONTEND.md |
+| `frontend/` | Lemux's native screens (Java) and the patchers that strip termux-app down to what they stand on; see docs/FRONTEND.md |
 | `apk/` | APK assembly: bootstrap rename and fixes, `prefix/` merge, Termux app build. Inputs: `apk/lemux.env` (Lemux, icon in `apk/res-lemux`), `apk/apk.env` (Hermit, icon in `apk/res`) |
-| `.github/workflows/apk.yml` | CI: push builds Lemux as an artifact (when storage allows); a manual run builds the chosen env file and publishes a prerelease |
+| `checks/`, `.github/workflows/checks.yml` | Lint, tests and a walk through the app on an emulator, on every branch push |
+| `.github/workflows/apk.yml` | CI: a push to main builds Lemux as an artifact (when storage allows); a manual run builds the chosen env file and publishes a prerelease |
 | `test/emu/emu.sh` | Emulated arm64 `com.lmxlab` prefix in Docker, Hermes install, smoke test |
 | `test/mockllm.py` | OpenAI-compatible stub model for the smoke test |
 

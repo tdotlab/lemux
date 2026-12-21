@@ -4,20 +4,22 @@ The goal for Lemux, in the maintainer's words: **no seams**. Hermes preinstalled
 nothing that sends the user to a terminal for routine things. Hermes itself may be patched or
 rewritten to get there. Order below is the intended order, not a promise.
 
-## Done in 0.3.0 – 0.5.0
+## Done in 0.3.0 – 0.6.0
 
 - **0.3.0**: Hermes inside the APK (asset + `dpkg -i`), and every provider, sign-in, key and model choice as native UI through `hermes serve`.
 - **0.4.0**: Fixed the `Composer` spacer height bug; cohesive chat with `ChatDrawer`, primary vs. side chats, branch/fork, start-fresh rotation, mid-turn steering, slash commands; native `FilesScreen` (`Browse` explorer + secret guard), `ChannelsScreen`, `SkillsScreen` (with Skills Hub and macOS/iOS section collapsed), `RoutinesScreen`; removed stock Termux `SettingsActivity` seam; native terminal text size & keep-screen-on; native `Check for updates` (apt); telemetry pre-settlement (`offer_version: 2`); faster startup/gateway handoff.
 - **0.5.0**: Fixed secondary-agent `API_SERVER_KEY` provisioning & per-profile Bearer auth (401 bug), terminal session multiplication + eager first-launch `Terminal 1` + `.hushlogin`, camera `FileProvider` `/data/data` path mismatch, and post-permission dictation timer; added grouped deduplicated per-chat model picker pill in the composer; made the main chat Home (configurable at top header or Settings) with side chats isolated in `ChatDrawer`; added expandable `System` file-tree dropdowns + dedicated `Artifacts` tab; surfaced `Cron` inline in the agent profile; completed a full seamlessness pass (opaque push transitions, friendlier copy).
 
-## Now: prove 0.5.0 on a phone
+- **0.6.0**: one app. Termux's screens, installer and settings cut out; terminal, first launch, notification, errors and updates are Lemux's own; agents and chats in one drawer; thinking shown and set per chat; free-space check; 268 MB less on the phone.
 
-Walk Lemux 0.5.0 on an arm64 phone: secondary agent creation/chat, terminal reattach, grouped per-chat model picker, camera capture, Home main chat + sidebar navigation, System file dropdowns, `Artifacts`, inline `Cron` in profile, `Channels`, and `Skills`. Collect crash reports (`files/lemux-crash.txt`). Details in [STATUS.md](STATUS.md).
+## Now: prove 0.6.0 on a phone
+
+What to look at is in [STATUS.md](STATUS.md).
 
 ## Next: polish and smaller seams
 
 - **Update notification & extra-package check**: check for newer Hermes canary automatically and verify what an apt upgrade does to `hermes-extra` packages.
-- **Terminal long-press menu**: replace remaining stock Termux context-menu dialogs (Styling, Help) with native Lemux sheets where useful.
+- **Fewer doors to the same room**: Files, Artifacts, model and profile are each reachable from three menus; keep one. Gateway log, port and restart belong on an Advanced page.
 - **APK size**: the bundled deb adds ~205 MB and the APK copy stays on the phone after install. If that hurts, split it out (asset pack or a second "Hermes payload" APK) rather than going back to a download.
 - **Phone-power permissions** (Off / Ask / Allow for camera, location, files, notifications and similar): proposed, not reviewed by the maintainer. Needs a design pass before any code.
 - **Android `audio` / `voice` polish**: evaluate Hermes's local/remote STT & TTS routes alongside Android's `SpeechRecognizer`.
