@@ -19,7 +19,7 @@ lemux awake         keep the phone awake while programs run
 lemux sleep         let it sleep again
 lemux open FILE     open a file or a web address in another app
 lemux share FILE    send a file to another app
-lemux reload        read ~/.termux settings again
+lemux reload        read the terminal settings again
 
 pkg install NAME    add a program      pkg search WORD    look for one
 hermes              Hermes in the terminal
