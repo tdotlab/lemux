@@ -82,16 +82,23 @@ public class LemuxSmokeTest {
                     if (q >= 0) path = path.substring(0, q);
                     int length = 0;
                     String authHeader = null;
+                    boolean chunked = false;
                     while ((line = in.readLine()) != null && !line.isEmpty()) {
                         String low = line.toLowerCase(java.util.Locale.ROOT);
                         if (low.startsWith("content-length:")) length = Integer.parseInt(line.substring(15).trim());
+                        else if (low.startsWith("transfer-encoding:")) chunked = low.contains("chunked");
                         else if (low.startsWith("authorization:")) authHeader = line.substring(14).trim();
                     }
-                    char[] buf = new char[length];
-                    int got = 0;
-                    while (got < length) { int n = in.read(buf, got, length - got); if (n < 0) break; got += n; }
-                    String reqBody = new String(buf, 0, got);
-                    mCalls.add(method + " " + full + (reqBody.isEmpty() ? "" : " " + reqBody));
+                    StringBuilder reqBody = new StringBuilder();
+                    do {
+                        if (chunked) length = Integer.parseInt(in.readLine().trim(), 16);
+                        char[] buf = new char[length];
+                        int got = 0;
+                        while (got < length) { int n = in.read(buf, got, length - got); if (n < 0) break; got += n; }
+                        reqBody.append(buf, 0, got);
+                        if (chunked) in.readLine();
+                    } while (chunked && length > 0);
+                    mCalls.add(method + " " + full + (reqBody.length() == 0 ? "" : " " + reqBody));
                     if (authHeader != null) mAuthHeaders.put(path, authHeader);
                     byte[] b = (port == Backend.PORT ? backend(method, path) : body(path)).getBytes(StandardCharsets.UTF_8);
                     OutputStream o = s.getOutputStream();

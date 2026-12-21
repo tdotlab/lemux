@@ -1,0 +1,29 @@
+#!/data/data/com.lmxlab/files/usr/bin/sh
+# The phone's side of the terminal, in one command. The longer termux-* commands it calls still
+# work, and packages' own scripts use them.
+case "${1:-help}" in
+    storage) exec termux-setup-storage ;;
+    awake) termux-wake-lock && echo "Keeping the phone awake. Undo with: lemux sleep" ;;
+    sleep) termux-wake-unlock && echo "The phone may sleep again" ;;
+    open)
+        [ -n "${2:-}" ] || { echo "Open what? lemux open FILE, or lemux open https://..." >&2; exit 2; }
+        case "$2" in http://*|https://*) exec termux-open-url "$2" ;; *) exec termux-open "$2" ;; esac ;;
+    share)
+        [ -n "${2:-}" ] || { echo "Share what? lemux share FILE" >&2; exit 2; }
+        exec termux-open --send "$2" ;;
+    reload) exec termux-reload-settings ;;
+    help|-h|--help)
+        cat <<'HELP'
+lemux storage       put the phone's shared folders under ~/storage
+lemux awake         keep the phone awake while programs run
+lemux sleep         let it sleep again
+lemux open FILE     open a file or a web address in another app
+lemux share FILE    send a file to another app
+lemux reload        read ~/.termux settings again
+
+pkg install NAME    add a program      pkg search WORD    look for one
+hermes              Hermes in the terminal
+HELP
+        ;;
+    *) echo "lemux: no such command: $1" >&2; exec "$0" help >&2 ;;
+esac

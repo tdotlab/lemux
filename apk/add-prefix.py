@@ -30,6 +30,8 @@ def main(zip_path, pkg):
     with zipfile.ZipFile(zip_path, "a", zipfile.ZIP_DEFLATED, compresslevel=9) as z:
         for root, _, names in os.walk(PREFIX):
             for name in sorted(names):
+                if name == "lemux" and pkg.encode() != BASE:
+                    continue  # the lemux command is only for the app of that name
                 src = os.path.join(root, name)
                 arc = os.path.relpath(src, PREFIX).replace(os.sep, "/").replace("lmxlab", leaf)
                 if arc in existing:
