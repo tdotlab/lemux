@@ -226,7 +226,7 @@ final class Hermes {
     }
 
     /** POST /api/sessions/{id}/chat/stream on its own thread; events arrive on that thread. */
-    static Stream chat(final String profile, final String sessionId, final Object message, final Events out) {
+    static Stream chat(final String profile, final String sessionId, final Object message, final JSONObject modelOptions, final Events out) {
         final Stream s = new Stream();
         new Thread(() -> {
             String err = null;
@@ -239,6 +239,7 @@ final class Hermes {
                 c.setRequestProperty("Accept", "text/event-stream");
                 JSONObject body = new JSONObject();
                 body.put("message", message);
+                if (modelOptions != null) body.put("model_options", modelOptions);
                 try (OutputStream o = c.getOutputStream()) { o.write(body.toString().getBytes(StandardCharsets.UTF_8)); }
                 int code = c.getResponseCode();
                 if (code >= 400) throw error(code, read(c.getErrorStream()));

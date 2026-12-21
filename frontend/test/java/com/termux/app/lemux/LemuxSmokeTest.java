@@ -114,7 +114,8 @@ public class LemuxSmokeTest {
         if (path.endsWith("/api/jobs")) return "{\"jobs\":[{\"id\":\"j1\",\"name\":\"Morning brief\",\"schedule_display\":\"0 8 * * *\",\"enabled\":true,\"state\":\"active\"}]}";
         if (path.endsWith("/api/model/options")) return "{\"providers\":["
             + "{\"slug\":\"openai-codex\",\"name\":\"ChatGPT\",\"authenticated\":true,\"is_current\":true,"
-            + "\"models\":[\"gpt-6.2-sol\",\"gpt-6.2-astra\",\"gpt-6.2-astra\",{\"id\":\"gpt-6.1-terra\"}]},"
+            + "\"models\":[\"gpt-6.2-sol\",\"gpt-6.2-astra\",\"gpt-6.2-astra\",{\"id\":\"gpt-6.1-terra\"}],"
+            + "\"capabilities\":{\"gpt-6.1-terra\":{\"reasoning\":true,\"can_disable_reasoning\":false}}},"
             + "{\"slug\":\"anthropic\",\"name\":\"Anthropic\",\"authenticated\":true,\"models\":[\"claude-opus-5-5\"]}]}";
         if (path.endsWith("/api/sessions")) return "{\"data\":["
             + "{\"id\":\"lemux-main\",\"title\":null,\"last_active\":" + (System.currentTimeMillis() / 1000 - 30) + "},"
@@ -189,6 +190,84 @@ public class LemuxSmokeTest {
         Assert.assertTrue(s, s.contains("takes 1.7 GB") && s.contains("has 0.6 GB free") && s.contains("at least 1.1 GB"));
         s = Setup.roomAdvice(1_700_000_000L, 1_699_000_000L);
         Assert.assertTrue(s, s.contains("at least 0.1 GB"));
+    }
+
+    /** The drawer: every agent with its own chats under it, and a chat of another agent one tap away. */
+    @Test
+    public void drawerNestsChatsUnderAgents() throws Exception {
+        signedIn();
+        File bob = new File(mHome, ".hermes/profiles/bob");
+        Assert.assertTrue(bob.mkdirs());
+        write(new File(bob, ".env"), "\n");
+        ActivityController<TestActivity> c = Robolectric.buildActivity(TestActivity.class).setup();
+        idle(1500);
+        TestActivity a = c.get();
+        describedAs(a.getWindow().getDecorView(), "Agents and chats").performClick();
+        idle(1000);
+        android.view.View d = org.robolectric.shadows.ShadowDialog.getLatestDialog().getWindow().getDecorView();
+        Assert.assertNotNull(find(d, "Hermes"));
+        Assert.assertNotNull(find(d, "Home"));
+        Assert.assertNotNull(find(d, "Bob"));
+        Assert.assertEquals("each agent has its own list", 2, countText(d, "Groceries"));
+        for (String page : new String[]{"Profile", "Files", "Artifacts", "Terminal"}) Assert.assertNotNull(page, find(d, page));
+        describedAs(d, "Search chats and agents").performClick();
+        editText(d).setText("grocer");
+        idle(200);
+        Assert.assertNull("search should hide the rest", find(d, "New chat"));
+        Assert.assertEquals(2, countText(d, "Groceries"));
+        editText(d).setText("bob");
+        idle(200);
+        Assert.assertNull(find(d, "Hermes"));
+        click(d, "Groceries");
+        idle(500);
+        Assert.assertNotNull("header names the chat", find(a.getWindow().getDecorView(), "Groceries"));
+        Assert.assertNotNull(find(a.getWindow().getDecorView(), "Bob · side chat"));
+        c.pause().stop().destroy();
+    }
+
+    /** The thinking level sits beside the model, belongs to the chat, and goes out with the message. */
+    @Test
+    public void thinkingLevelGoesWithTheMessage() throws Exception {
+        signedIn();
+        ActivityController<TestActivity> c = Robolectric.buildActivity(TestActivity.class).setup();
+        idle(2500);
+        TestActivity a = c.get();
+        android.view.View d = a.getWindow().getDecorView();
+        android.view.View pill = describedAs(d, "Thinking: High"); // from the agent's config.yaml
+        Assert.assertNotNull(pill);
+        pill.performClick();
+        idle(100);
+        Assert.assertNotNull(find(d, "Extra high"));
+        Assert.assertNull("this model can't stop thinking", find(d, "Answers right away"));
+        click(d, "Quick questions");
+        Assert.assertNotNull(describedAs(d, "Thinking: Low"));
+        Assert.assertEquals("low", Reasoning.picked(a, Agents.DEFAULT, Agents.mainChat(a, Agents.DEFAULT)));
+        a.top().composer().mInput.setText("hello there");
+        describedAs(d, "Send").performClick();
+        idle(1500);
+        String sent = null;
+        for (String call : new java.util.ArrayList<>(mCalls)) if (call.contains("/chat/stream")) sent = call;
+        Assert.assertNotNull(mCalls.toString(), sent);
+        Assert.assertTrue(sent, sent.contains("\"effort\":\"low\"") && sent.contains("\"enabled\":true"));
+        c.pause().stop().destroy();
+    }
+
+    /** What the model thought is in the history, and opens by itself when that is asked for. */
+    @Test
+    public void thinkingIsInTheHistory() throws Exception {
+        org.json.JSONArray rows = new org.json.JSONArray("[{\"role\":\"user\",\"content\":\"hi\",\"timestamp\":100},"
+            + "{\"role\":\"assistant\",\"reasoning\":\"First I look.\",\"tool_calls\":[{\"function\":{\"name\":\"terminal\",\"arguments\":\"{}\"}}],\"timestamp\":103},"
+            + "{\"role\":\"tool\",\"content\":\"ok\",\"timestamp\":104},"
+            + "{\"role\":\"assistant\",\"reasoning_content\":\"Now I know.\",\"content\":\"Done.\",\"timestamp\":106}]");
+        java.util.List<ChatScreen.Item> items = ChatScreen.map(rows);
+        Assert.assertEquals(3, items.size());
+        java.util.List<Runs.Step> steps = items.get(1).steps;
+        Assert.assertEquals(3, steps.size());
+        Assert.assertTrue(steps.get(0).thinking && "First I look.".equals(steps.get(0).preview));
+        Assert.assertEquals("terminal", steps.get(1).tool);
+        Assert.assertEquals("ok", steps.get(1).output);
+        Assert.assertTrue(steps.get(2).thinking);
+        Assert.assertEquals(6000, items.get(1).workMs);
     }
 
     /** Text from Android's share sheet lands in the main chat's box, unsent. */
@@ -546,6 +625,18 @@ public class LemuxSmokeTest {
             android.view.ViewGroup g = (android.view.ViewGroup) v;
             for (int i = 0; i < g.getChildCount(); i++) {
                 android.widget.EditText t = editText(g.getChildAt(i));
+                if (t != null) return t;
+            }
+        }
+        return null;
+    }
+
+    private static android.view.View describedAs(android.view.View v, String description) {
+        if (v.getContentDescription() != null && description.contentEquals(v.getContentDescription())) return v;
+        if (v instanceof android.view.ViewGroup) {
+            android.view.ViewGroup g = (android.view.ViewGroup) v;
+            for (int i = 0; i < g.getChildCount(); i++) {
+                android.view.View t = describedAs(g.getChildAt(i), description);
                 if (t != null) return t;
             }
         }

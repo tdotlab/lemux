@@ -18,10 +18,10 @@ import java.util.Set;
  *  connection as an interrupt: leaving a chat must not stop its turn. Keys are "profile/session". */
 final class Runs {
 
-    /** One tool call or note inside a turn. */
+    /** One tool call, note or piece of thinking inside a turn. */
     static final class Step {
         String tool, preview, output;
-        boolean done, failed;
+        boolean done, failed, thinking, open;
         long started, ended;
     }
 
@@ -29,7 +29,6 @@ final class Runs {
         final String profile, session;
         String runId;
         final StringBuilder text = new StringBuilder();
-        final StringBuilder thinking = new StringBuilder();
         final List<Step> steps = new ArrayList<>();
         JSONObject approval;
         final long started = System.currentTimeMillis();
@@ -85,6 +84,12 @@ final class Runs {
         return out;
     }
 
+    static Set<String> runningKeys() {
+        Set<String> out = new HashSet<>();
+        for (Run r : sRuns.values()) if (!r.done) out.add(r.key());
+        return out;
+    }
+
     static boolean isRunning(String profile, String session) {
         Run r = get(profile, session);
         return r != null && !r.done;
@@ -131,8 +136,9 @@ final class Runs {
 
     // ------------------------------------------------------------------ starting and steering
 
-    /** Starts a turn. The message is a string or a JSON array of parts. */
-    static Run start(Context ctx, String profile, String session, Object message, String userText, List<String> files) {
+    /** Starts a turn. The message is a string or a JSON array of parts; level is the thinking level
+     *  picked for the chat, or null. */
+    static Run start(Context ctx, String profile, String session, Object message, String level, String userText, List<String> files) {
         sApp = ctx.getApplicationContext();
         final Run r = new Run(profile == null ? Agents.DEFAULT : profile, session);
         r.userText = userText;
@@ -141,7 +147,7 @@ final class Runs {
         if (old != null && !old.done && old.stream != null) old.stream.cancel();
         sRuns.put(r.key(), r);
         Background.refresh();
-        r.stream = Hermes.chat(r.profile, session, message, new Hermes.Events() {
+        r.stream = Hermes.chat(r.profile, session, message, Reasoning.options(level), new Hermes.Events() {
             @Override public void event(final String name, final JSONObject data) {
                 sMain.post(() -> handle(r, name, data));
             }
@@ -207,7 +213,9 @@ final class Runs {
                 r.text.append(Json.str(d, "delta"));
                 break;
             case "tool.progress":
-                if ("_thinking".equals(Json.str(d, "tool_name"))) r.thinking.append(Json.str(d, "delta"));
+                // Hermes sends the opening of what the model thought, once per answer it gives;
+                // the whole of it comes with the history when the turn is over.
+                if ("_thinking".equals(Json.str(d, "tool_name"))) r.steps.add(thought(Json.str(d, "delta")));
                 break;
             case "tool.started": {
                 Step s = new Step();
@@ -266,6 +274,15 @@ final class Runs {
                 break;
         }
         changed(r, false);
+    }
+
+    static Step thought(String text) {
+        Step s = new Step();
+        s.thinking = true;
+        s.preview = text.trim();
+        s.done = true;
+        s.started = s.ended = System.currentTimeMillis();
+        return s;
     }
 
     private static String preview(JSONObject d) {

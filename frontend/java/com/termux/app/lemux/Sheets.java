@@ -2,7 +2,7 @@ package com.termux.app.lemux;
 
 import android.app.Dialog;
 import android.content.Context;
-import android.graphics.Typeface;
+import android.content.res.ColorStateList;
 import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.GradientDrawable;
 import android.text.InputType;
@@ -13,6 +13,7 @@ import android.view.Window;
 import android.view.WindowManager;
 import android.widget.EditText;
 import android.widget.LinearLayout;
+import android.widget.Switch;
 import android.widget.TextView;
 
 /** Bottom sheets in the app's own colours, and the pieces that go in them. */
@@ -105,6 +106,33 @@ final class Sheets {
         Ui.margins(check, Ui.dp(ctx, 12), 0, 0, 0);
         row.setOnClickListener(l);
         parent.addView(row, Ui.lp(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+    }
+
+    interface Toggle { void set(boolean on); }
+
+    /** A label with an optional hint and a switch; the whole row toggles it. */
+    static View switchRow(Context ctx, String label, String hint, boolean on, final Toggle t) {
+        LinearLayout row = Ui.row(ctx);
+        row.setPadding(Ui.dp(ctx, hint == null ? 16 : 20), Ui.dp(ctx, hint == null ? 2 : 12), Ui.dp(ctx, 16), Ui.dp(ctx, hint == null ? 2 : 12));
+        row.setMinimumHeight(Ui.dp(ctx, hint == null ? 46 : 60));
+        LinearLayout text = Ui.column(ctx);
+        text.addView(Ui.text(ctx, hint == null ? 14 : 15, Ui.TEXT, label));
+        if (hint != null) {
+            TextView h = Ui.text(ctx, 13, Ui.MUTED, hint);
+            text.addView(h);
+            Ui.margins(h, 0, Ui.dp(ctx, 2), Ui.dp(ctx, 12), 0);
+        }
+        row.addView(text, Ui.weight());
+        final Switch s = new Switch(ctx);
+        s.setChecked(on);
+        int[][] states = {{android.R.attr.state_checked}, {}};
+        s.setThumbTintList(new ColorStateList(states, new int[]{Ui.ON_ACCENT, Ui.MUTED}));
+        s.setTrackTintList(new ColorStateList(states, new int[]{Ui.GREEN, Ui.SURFACE2}));
+        s.setOnCheckedChangeListener((b, checked) -> t.set(checked));
+        row.addView(s);
+        row.setBackground(Ui.press(ctx));
+        row.setOnClickListener(v -> s.toggle());
+        return row;
     }
 
     /** A sheet with an optional message and view, a primary button and Cancel (or another action). */

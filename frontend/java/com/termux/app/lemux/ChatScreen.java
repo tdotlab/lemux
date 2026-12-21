@@ -56,7 +56,9 @@ final class ChatScreen extends Screen implements Runs.Listener, Composer.Host, G
         double time;
         List<Runs.Step> steps = new ArrayList<>();
         long workMs;
-        boolean expanded, failed;
+        /** Opened or closed by hand; null follows "Always show thinking". */
+        Boolean open;
+        boolean failed;
         Runs.Run run;
         Item(int type) { this.type = type; }
     }
@@ -65,12 +67,14 @@ final class ChatScreen extends Screen implements Runs.Listener, Composer.Host, G
     private Agents.Agent mAgent;
     private String mSession;
     private String mChatProvider, mChatModel;
+    /** The thinking level picked for a chat that has no id yet. */
+    private String mNewLevel;
     private boolean mMain, mExists, mLoaded, mLoading, mReload, mVisible;
     private String mDraft, mTitle = "New chat", mError;
 
     private List<Item> mHistory = new ArrayList<>();
     private final List<Item> mLive = new ArrayList<>();
-    private boolean mLiveExpanded;
+    private Boolean mLiveOpen;
     private String mListening;
 
     private BotView mBot, mEmptyBot;
@@ -85,6 +89,7 @@ final class ChatScreen extends Screen implements Runs.Listener, Composer.Host, G
     private View mStarters;
     private Composer mComposer;
     private List<JSONObject> mRecent = new ArrayList<>();
+    private ChatDrawer mDrawer;
     private Markwon mMarkwon;
 
     private final Runnable mTick = new Runnable() {
@@ -113,7 +118,7 @@ final class ChatScreen extends Screen implements Runs.Listener, Composer.Host, G
         mHistory = new ArrayList<>();
         mError = null;
         mTitle = mMain ? (mAgent == null ? Agents.get(a, mAgentId).name : mAgent.name) : "Side chat";
-        for (JSONObject s : mRecent) if (Json.str(s, "id").equals(session) && !mMain) mTitle = HomeScreen.title(s);
+        for (JSONObject s : mRecent) if (Json.str(s, "id").equals(session) && !mMain) mTitle = Chats.title(s);
     }
 
     private String key() { return mSession == null ? null : Runs.key(mAgentId, mSession); }
@@ -127,12 +132,16 @@ final class ChatScreen extends Screen implements Runs.Listener, Composer.Host, G
         mAgent = Agents.get(a, mAgentId);
         mMarkwon = markwon(a);
         LinearLayout col = Ui.column(a);
+        ChatDrawer.Drag drag = new ChatDrawer.Drag(a, true, this::openDrawer);
+        drag.addView(col, new FrameLayout.LayoutParams(MATCH, MATCH));
 
         LinearLayout bar = Ui.row(a);
         bar.setPadding(dp(8), dp(8), dp(8), dp(6));
         bar.setMinimumHeight(dp(60));
         FrameLayout menuWrap = new FrameLayout(a);
-        menuWrap.addView(iconButton(a, "menu", false, v -> openDrawer()), new FrameLayout.LayoutParams(dp(44), dp(44)));
+        View menu = iconButton(a, "menu", false, v -> openDrawer());
+        menu.setContentDescription("Agents and chats");
+        menuWrap.addView(menu, new FrameLayout.LayoutParams(dp(44), dp(44)));
         mDrawerDot = new View(a);
         mDrawerDot.setBackground(Ui.round(a, mAgent.color, 4, 0));
         mDrawerDot.setVisibility(View.GONE);
@@ -250,8 +259,7 @@ final class ChatScreen extends Screen implements Runs.Listener, Composer.Host, G
             mDraft = null;
         }
         header();
-        tabs();
-        return col;
+        return drag;
     }
 
     static Markwon markwon(Context ctx) {
@@ -353,11 +361,11 @@ final class ChatScreen extends Screen implements Runs.Listener, Composer.Host, G
 
     // ------------------------------------------------------------------ drawer
 
-    private void tabs() { header(); }
-
     private void openDrawer() {
+        if (mDrawer != null && mDrawer.isShowing()) return;
         a.hideKeyboard();
-        ChatDrawer.show(a, mAgentId, mSession, mMain, mRecent, this);
+        mComposer.hideLevels();
+        mDrawer = ChatDrawer.show(a, mAgentId, mSession, this);
     }
 
     @Override
@@ -395,6 +403,7 @@ final class ChatScreen extends Screen implements Runs.Listener, Composer.Host, G
             final String error = err;
             a.ui(() -> {
                 if (newId == null || newId.isEmpty()) { a.toast(error == null ? "Couldn't branch chat" : error); return; }
+                Reasoning.pick(a, mAgentId, newId, Reasoning.picked(a, mAgentId, src));
                 loadRecent();
                 switchTo(newId);
             });
@@ -416,6 +425,7 @@ final class ChatScreen extends Screen implements Runs.Listener, Composer.Host, G
                         try { Hermes.patchSession(mAgentId, oldId, Json.obj("archived", true)); } catch (Exception ignored) {}
                     }
                     Agents.setMainChat(a, mAgentId, nextId);
+                    Reasoning.pick(a, mAgentId, nextId, Reasoning.picked(a, mAgentId, oldId));
                     a.ui(() -> {
                         switchTo(nextId);
                         loadRecent();
@@ -434,16 +444,16 @@ final class ChatScreen extends Screen implements Runs.Listener, Composer.Host, G
             mComposer.mDictation.stopDictation(false);
         }
         mAgentId = target;
+        mNewLevel = null;
         mAgent = Agents.get(a, mAgentId);
-        mRecent = new ArrayList<>();
+        mRecent = Chats.of(mAgentId);
         mChatProvider = null;
         mChatModel = null;
         setSession(session);
         mLive.clear();
-        mLiveExpanded = false;
+        mLiveOpen = null;
         if (built()) {
             header();
-            tabs();
             mComposer.update();
             mAdapter.notifyDataSetChanged();
             if (mVisible) opened();
@@ -453,6 +463,8 @@ final class ChatScreen extends Screen implements Runs.Listener, Composer.Host, G
     /** Opens another chat of the same agent in place. */
     private void switchTo(String session) {
         if (session == null ? mSession == null : session.equals(mSession)) return;
+        // A new side chat starts at the level of the chat it was opened from.
+        mNewLevel = session == null ? Reasoning.picked(a, mAgentId, mSession) : null;
         unlistenRun();
         if (key() != null && key().equals(Runs.sOpen)) Runs.sOpen = null;
         if (mComposer.mDictation != null && mComposer.mDictation.listening()) mComposer.mDictation.stopDictation(false);
@@ -460,39 +472,21 @@ final class ChatScreen extends Screen implements Runs.Listener, Composer.Host, G
         mChatModel = null;
         setSession(session);
         mLive.clear();
-        mLiveExpanded = false;
+        mLiveOpen = null;
         header();
-        tabs();
         mComposer.update();
         mAdapter.notifyDataSetChanged();
         if (mVisible) opened();
     }
 
     private void loadRecent() {
-        a.work(() -> {
-            final List<JSONObject> out = new ArrayList<>();
-            try {
-                JSONArray arr = Hermes.sessions(mAgentId, 40);
-                for (int i = 0; arr != null && i < arr.length(); i++) {
-                    JSONObject s = arr.optJSONObject(i);
-                    if (s == null || s.optBoolean("archived") || s.optBoolean("hidden")) continue;
-                    out.add(s);
-                }
-            } catch (Exception e) { return; }
-            Collections.sort(out, (x, y) -> Double.compare(active(y), active(x)));
-            a.ui(() -> {
-                mRecent = out;
-                for (JSONObject s : mRecent) if (Json.str(s, "id").equals(mSession) && !mMain) mTitle = HomeScreen.title(s);
-                header();
-                tabs();
-            });
+        final String agentId = mAgentId;
+        Chats.load(a, agentId, () -> {
+            if (!agentId.equals(mAgentId)) return;
+            mRecent = Chats.of(agentId);
+            for (JSONObject s : mRecent) if (Json.str(s, "id").equals(mSession) && !mMain) mTitle = Chats.title(s);
+            header();
         });
-    }
-
-    private static double active(JSONObject s) {
-        double t = s.optDouble("last_active", 0);
-        if (Double.isNaN(t) || t <= 0) t = s.optDouble("started_at", 0);
-        return Double.isNaN(t) ? 0 : t;
     }
 
     // ------------------------------------------------------------------ lifecycle
@@ -516,6 +510,7 @@ final class ChatScreen extends Screen implements Runs.Listener, Composer.Host, G
         rebuildLive(false);
         load();
         loadRecent();
+        learn();
         mComposer.update();
         a.mMain.removeCallbacks(mTick);
         a.mMain.postDelayed(mTick, 1000);
@@ -572,6 +567,7 @@ final class ChatScreen extends Screen implements Runs.Listener, Composer.Host, G
             case READY:
                 mBanner.setVisibility(View.GONE);
                 if (!mLoaded || mError != null) load();
+                learn();
                 break;
             case STARTING:
                 mBanner.setText(detail.isEmpty() ? "Starting " + mAgent.name + "…" : detail + "…");
@@ -687,6 +683,13 @@ final class ChatScreen extends Screen implements Runs.Listener, Composer.Host, G
                 workFrom = ts;
             } else if ("assistant".equals(role)) {
                 String text = plain(m.opt("content")).trim();
+                String thought = Json.str(m, "reasoning").trim();
+                if (thought.isEmpty()) thought = Json.str(m, "reasoning_content").trim();
+                if (!thought.isEmpty()) {
+                    if (work == null) { work = new Item(WORK); work.time = ts; }
+                    work.steps.add(Runs.thought(thought));
+                    if (workFrom > 0 && ts > workFrom) work.workMs = (long) ((ts - workFrom) * 1000);
+                }
                 JSONArray calls = m.optJSONArray("tool_calls");
                 if (calls != null && calls.length() > 0) {
                     if (work == null) { work = new Item(WORK); work.time = ts; }
@@ -788,13 +791,12 @@ final class ChatScreen extends Screen implements Runs.Listener, Composer.Host, G
             u.files = r.files;
             u.time = r.started / 1000.0;
             mLive.add(u);
-            boolean working = !r.done;
-            if (working || !r.steps.isEmpty()) {
+            if (!r.done || !r.steps.isEmpty()) {
                 Item w = new Item(WORK);
                 w.run = r;
                 w.steps = new ArrayList<>(r.steps);
                 w.workMs = (r.done ? r.ended : System.currentTimeMillis()) - r.started;
-                w.expanded = mLiveExpanded;
+                w.open = mLiveOpen;
                 mLive.add(w);
             }
             if (r.text.length() > 0) {
@@ -874,6 +876,7 @@ final class ChatScreen extends Screen implements Runs.Listener, Composer.Host, G
     @Override public void slash(String cmd) {
         switch (cmd) {
             case "/model": pickModel(); break;
+            case "/reasoning": if (!mComposer.levelsOpen()) mComposer.toggleLevels(); break;
             case "/side": switchTo(null); break;
             case "/fork": branchCurrent(); break;
             case "/new":
@@ -930,6 +933,27 @@ final class ChatScreen extends Screen implements Runs.Listener, Composer.Host, G
         });
     }
 
+    // ------------------------------------------------------------------ how long it thinks
+
+    private String pickedLevel() { return mSession == null ? mNewLevel : Reasoning.picked(a, mAgentId, mSession); }
+
+    @Override public Reasoning.Level level() {
+        Reasoning.Level l = Reasoning.level(pickedLevel());
+        return l == null ? Reasoning.standard(mAgentId) : l;
+    }
+
+    @Override public Reasoning.Can can() { return Reasoning.can(activeProvider(), activeModel()); }
+
+    @Override public void pickLevel(Reasoning.Level l) {
+        if (mSession == null) mNewLevel = l.id;
+        else Reasoning.pick(a, mAgentId, mSession, l.id);
+        if (working()) a.toast(l.name + " from your next message");
+    }
+
+    @Override public void thinkingShown() { mAdapter.notifyDataSetChanged(); }
+
+    private void learn() { Reasoning.learn(a, mAgentId, () -> { if (built()) mComposer.update(); }); }
+
     @Override public void changed() {}
 
     @Override public String hint() { return "Message " + (mAgent == null ? "Hermes" : mAgent.name); }
@@ -957,8 +981,12 @@ final class ChatScreen extends Screen implements Runs.Listener, Composer.Host, G
             mSession = "lmx-" + Long.toString(System.currentTimeMillis(), 36);
             mExists = false;
             mTitle = titleFrom(text, files);
+            Reasoning.pick(a, mAgentId, mSession, mNewLevel);
+            mNewLevel = null;
         }
         final String session = mSession;
+        final String level = can().think ? pickedLevel() : null;
+        mComposer.hideLevels();
         mComposer.mInput.setText("");
         mComposer.clearAttachments();
         a.hideKeyboard();
@@ -974,14 +1002,13 @@ final class ChatScreen extends Screen implements Runs.Listener, Composer.Host, G
                     return;
                 }
                 String now = mSession;
-                Runs.start(a, mAgentId, now, message, text, files);
+                Runs.start(a, mAgentId, now, message, level, text, files);
                 Runs.sOpen = key();
                 listenRun();
                 rebuildLive(false);
                 scrollToEnd();
                 mComposer.update();
                 header();
-                tabs();
                 a.mMain.removeCallbacks(mTick);
                 a.mMain.postDelayed(mTick, 1000);
             });
@@ -1029,6 +1056,7 @@ final class ChatScreen extends Screen implements Runs.Listener, Composer.Host, G
                     continue;
                 }
                 Agents.setMainChat(a, mAgentId, id);
+                Reasoning.pick(a, mAgentId, id, Reasoning.picked(a, mAgentId, session));
                 final CountDown wait = new CountDown();
                 a.ui(() -> { mSession = id; mExists = true; wait.done(); });
                 wait.await();
@@ -1101,7 +1129,7 @@ final class ChatScreen extends Screen implements Runs.Listener, Composer.Host, G
         if (mExists && mSession != null && !mMain) {
             Sheets.sheetRow(body, "Rename", null, false, false, v -> {
                 d[0].dismiss();
-                HomeScreen.rename(a, mAgentId, mSession, mTitle, this::loadRecent);
+                Chats.rename(a, mAgentId, mSession, mTitle, this::loadRecent);
             });
         }
         if (mMain && !working()) {
@@ -1133,7 +1161,7 @@ final class ChatScreen extends Screen implements Runs.Listener, Composer.Host, G
         if (mExists && mSession != null && !mMain && !working()) {
             Sheets.sheetRow(body, "Delete side chat", null, false, true, v -> {
                 d[0].dismiss();
-                HomeScreen.delete(a, mAgentId, mSession, () -> switchTo(Agents.mainChat(a, mAgentId)));
+                Chats.delete(a, mAgentId, mSession, () -> switchTo(Agents.mainChat(a, mAgentId)));
             });
         }
         d[0] = Sheets.sheet(body);
@@ -1227,13 +1255,17 @@ final class ChatScreen extends Screen implements Runs.Listener, Composer.Host, G
         if (it.run == null || it.run.done) h.box.addView(meta(it.time, it.text, false));
     }
 
-    /** "Worked for 12s · 3 tools", or the live line, opening to the steps. */
+    /** "Thought for 6 sec · 2 tools", or the live line, opening to the thinking and the steps. */
     private void bindWork(Holder h, final Item it) {
         h.box.setGravity(Gravity.START);
         h.box.setPadding(dp(16), dp(10), dp(16), dp(2));
         boolean live = it.run != null && !it.run.done;
-        int tools = 0;
-        for (Runs.Step s : it.steps) if (s.tool != null) tools++;
+        int tools = 0, thoughts = 0;
+        for (Runs.Step s : it.steps) { if (s.tool != null) tools++; if (s.thinking) thoughts++; }
+        final boolean only = thoughts == it.steps.size();
+        // Shut, only the thinking (when it is always shown), or everything.
+        final boolean auto = it.open == null && thoughts > 0 && Reasoning.alwaysShown(a);
+        final boolean all = it.open != null && it.open;
 
         LinearLayout row = Ui.row(a);
         row.setPadding(dp(4), dp(6), dp(10), dp(6));
@@ -1242,7 +1274,7 @@ final class ChatScreen extends Screen implements Runs.Listener, Composer.Host, G
             BotView.Spinner sp = new BotView.Spinner(a, mAgent.color);
             row.addView(sp, new LinearLayout.LayoutParams(dp(16), dp(16)));
         } else {
-            row.addView(icon(a, "check", Ui.FAINT, 16));
+            row.addView(icon(a, thoughts > 0 ? "spark" : "check", Ui.FAINT, 16));
         }
         String label;
         if (live) {
@@ -1252,39 +1284,50 @@ final class ChatScreen extends Screen implements Runs.Listener, Composer.Host, G
                 : it.run.text.length() > 0 ? "Writing" : "Thinking";
             label = what + " · " + Ui.duration(it.workMs);
         } else {
-            label = "Worked" + (it.workMs > 0 ? " for " + Ui.duration(it.workMs) : "");
+            label = (thoughts > 0 ? "Thought" : "Worked") + (it.workMs > 0 ? " for " + Ui.duration(it.workMs) : "");
         }
         if (tools > 0) label += " · " + tools + (tools == 1 ? " tool" : " tools");
         TextView t = Ui.text(a, 13, live ? Ui.TEXT2 : Ui.MUTED, label);
         row.addView(t);
         Ui.margins(t, dp(8), 0, dp(6), 0);
         if (!it.steps.isEmpty()) {
-            ImageView chev = icon(a, it.expanded ? "down" : "chevron", Ui.FAINT, 14);
+            ImageView chev = icon(a, all || auto && only ? "down" : "chevron", Ui.FAINT, 14);
             row.addView(chev);
             row.setOnClickListener(v -> {
-                it.expanded = !it.expanded;
-                if (it.run != null) mLiveExpanded = it.expanded;
+                it.open = auto ? !only : !all;
+                if (it.run != null) mLiveOpen = it.open;
                 int p = h.getAdapterPosition();
                 if (p != RecyclerView.NO_POSITION) mAdapter.notifyItemChanged(p);
             });
         }
         h.box.addView(row, new LinearLayout.LayoutParams(WRAP, WRAP));
 
-        if (it.expanded) {
-            LinearLayout steps = Ui.column(a);
-            steps.setPadding(dp(12), dp(4), 0, dp(4));
-            if (it.run != null && it.run.thinking.length() > 0) {
-                TextView th = Ui.text(a, 12.5f, Ui.MUTED, it.run.thinking.toString().trim());
-                th.setPadding(dp(12), dp(6), dp(10), dp(8));
-                th.setBackground(Ui.round(a, Ui.CODE_BG, 10, Ui.BORDER));
-                th.setMaxLines(8);
-                th.setEllipsize(TextUtils.TruncateAt.END);
-                steps.addView(th, new LinearLayout.LayoutParams(MATCH, WRAP));
-                Ui.margins(th, 0, 0, 0, dp(6));
-            }
-            for (Runs.Step s : it.steps) steps.addView(stepRow(s));
-            h.box.addView(steps, new LinearLayout.LayoutParams(MATCH, WRAP));
+        if (!all && !auto) return;
+        LinearLayout steps = Ui.column(a);
+        steps.setPadding(dp(12), dp(4), 0, dp(4));
+        for (Runs.Step s : it.steps) {
+            if (s.thinking) {
+                View v = thoughtBox(s);
+                steps.addView(v, new LinearLayout.LayoutParams(MATCH, WRAP));
+                Ui.margins(v, 0, dp(2), 0, dp(6));
+            } else if (all) steps.addView(stepRow(s));
         }
+        h.box.addView(steps, new LinearLayout.LayoutParams(MATCH, WRAP));
+    }
+
+    /** What the model thought: a few lines, or all of it after a tap. */
+    private View thoughtBox(final Runs.Step s) {
+        final TextView t = Ui.text(a, 13, Ui.MUTED, s.preview);
+        t.setLineSpacing(0, 1.3f);
+        t.setPadding(dp(12), dp(9), dp(12), dp(10));
+        t.setBackground(Ui.ripple(a, Ui.CODE_BG, 10, Ui.BORDER));
+        t.setMaxLines(s.open ? Integer.MAX_VALUE : 8);
+        t.setEllipsize(TextUtils.TruncateAt.END);
+        t.setOnClickListener(v -> {
+            s.open = !s.open;
+            t.setMaxLines(s.open ? Integer.MAX_VALUE : 8);
+        });
+        return t;
     }
 
     private View stepRow(Runs.Step s) {

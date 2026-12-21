@@ -183,7 +183,7 @@ final class Setup {
 
     /** Everything is compiled for one path, which only the phone's main user has. */
     private static void checkUser(Context ctx) throws Stop {
-        if (Build.VERSION.SDK_INT >= 24 && !PackageUtils.isCurrentUserThePrimaryUser(ctx))
+        if (!PackageUtils.isCurrentUserThePrimaryUser(ctx))
             throw new Stop("Lemux can't run in this profile", "It only works in the phone's main profile, "
                 + "not in a second user, a work profile or a secure folder.", false);
         Error e = TermuxFileUtils.isTermuxFilesDirectoryAccessible(ctx, true, true);

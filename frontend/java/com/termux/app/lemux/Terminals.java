@@ -76,6 +76,7 @@ final class Terminals extends TermuxTerminalSessionActivityClient implements Ser
 
     @Override
     public void onServiceConnected(ComponentName name, IBinder binder) {
+        if (!(binder instanceof TermuxService.LocalBinder)) return;
         mService = ((TermuxService.LocalBinder) binder).service;
         mService.setTermuxTerminalSessionClient(this);
         if (index(mCurrent) < 0) mCurrent = stored();

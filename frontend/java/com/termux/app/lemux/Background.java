@@ -80,7 +80,7 @@ public final class Background {
             .setContentText(text(terminals, programs, awake))
             .setSmallIcon(R.drawable.ic_lemux_notification)
             .setColor(Ui.COLOURS[0])
-            .setContentIntent(PendingIntent.getActivity(s, 0, TermuxActivity.newInstance(s), 0))
+            .setContentIntent(PendingIntent.getActivity(s, 0, TermuxActivity.newInstance(s), PendingIntent.FLAG_IMMUTABLE))
             .setShowWhen(false)
             .setOngoing(true);
         if (Build.VERSION.SDK_INT < 26) b.setPriority(Notification.PRIORITY_LOW);
@@ -94,7 +94,7 @@ public final class Background {
     private static void action(Notification.Builder b, Service s, String label, String action) {
         Intent i = new Intent(s, TermuxService.class).setAction(action);
         b.addAction(new Notification.Action.Builder(R.drawable.ic_lemux_notification, label,
-            PendingIntent.getService(s, 0, i, 0)).build());
+            PendingIntent.getService(s, 0, i, PendingIntent.FLAG_IMMUTABLE)).build());
     }
 
     static String title(Context ctx) {

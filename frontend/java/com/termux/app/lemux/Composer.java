@@ -53,10 +53,17 @@ final class Composer {
         String modelLabel();
         /** Opens the grouped per-chat model picker sheet. */
         void pickModel();
+        /** How long this chat's model thinks, and what that model allows. */
+        Reasoning.Level level();
+        Reasoning.Can can();
+        void pickLevel(Reasoning.Level level);
+        /** The "Always show thinking" switch changed. */
+        void thinkingShown();
     }
 
     private static final String[][] SLASH_COMMANDS = {
         {"/model", "Switch model"},
+        {"/reasoning", "How long it thinks before answering"},
         {"/side", "Start a focused side chat"},
         {"/fork", "Branch this chat into a side chat"},
         {"/new", "Start fresh, keep soul and memory"},
@@ -76,8 +83,11 @@ final class Composer {
     EditText mInput;
     private SendView mSend;
     private View mMic;
-    private LinearLayout mModelPill;
-    private TextView mModelText;
+    private LinearLayout mModelPill, mLevelPill;
+    private TextView mModelText, mLevelText;
+    private Reasoning.Bars mLevelBars;
+    private MaxHeightScroll mLevelScroll;
+    private LinearLayout mLevelList;
     private LinearLayout mTray;
     private MaxHeightScroll mSlashScroll;
     private LinearLayout mSlashList;
@@ -124,6 +134,14 @@ final class Composer {
             String label = mHost.modelLabel();
             mModelText.setText(label == null || label.isEmpty() ? "Model" : label);
         }
+        if (mLevelPill != null) {
+            Reasoning.Level l = mHost.level();
+            boolean can = mHost.can().think;
+            mLevelText.setText(can ? l.name : "Fixed");
+            mLevelBars.set(can ? l.bars : 0);
+            mLevelPill.setAlpha(can ? 1f : 0.5f);
+            mLevelPill.setContentDescription(can ? "Thinking: " + l.name : "Thinking can't be changed for this model");
+        }
     }
 
     /** The tray of attach sources, then the input in a rounded box with its tools under it. */
@@ -139,6 +157,17 @@ final class Composer {
         mSlashScroll.setVisibility(View.GONE);
         outer.addView(mSlashScroll, Ui.match());
         Ui.margins(mSlashScroll, 0, 0, 0, dp(8));
+
+        mLevelScroll = new MaxHeightScroll(mActivity,
+            Math.min(dp(400), (int) (mActivity.getResources().getDisplayMetrics().heightPixels * 0.5f)));
+        mLevelScroll.setBackground(Ui.round(mActivity, Ui.SURFACE, 16, Ui.BORDER));
+        mLevelScroll.setClipToOutline(true);
+        mLevelList = Ui.column(mActivity);
+        mLevelList.setPadding(0, dp(4), 0, dp(4));
+        mLevelScroll.addView(mLevelList);
+        mLevelScroll.setVisibility(View.GONE);
+        outer.addView(mLevelScroll, Ui.match());
+        Ui.margins(mLevelScroll, 0, 0, 0, dp(8));
 
         mTray = Ui.row(mActivity);
         mTray.setVisibility(View.GONE);
@@ -190,7 +219,7 @@ final class Composer {
         attach.setTypeface(Ui.SANS);
         attach.setOnClickListener(v -> {
             if (mTray.getVisibility() == View.VISIBLE) hideTray();
-            else { mTray.setVisibility(View.VISIBLE); mActivity.hideKeyboard(); }
+            else { hideLevels(); mTray.setVisibility(View.VISIBLE); mActivity.hideKeyboard(); }
         });
         tools.addView(attach, new LinearLayout.LayoutParams(dp(34), dp(34)));
 
@@ -202,16 +231,30 @@ final class Composer {
         mModelText.setSingleLine(true);
         mModelText.setEllipsize(TextUtils.TruncateAt.END);
         mModelText.setMaxWidth(dp(168));
-        mModelPill.addView(mModelText);
+        mModelPill.addView(mModelText, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         ImageView mChev = Screen.icon(mActivity, "down", Ui.FAINT, 13);
         mModelPill.addView(mChev);
         Ui.margins(mChev, dp(4), 0, 0, 0);
         mModelPill.setContentDescription("Switch model");
-        mModelPill.setOnClickListener(v -> { hideTray(); mHost.pickModel(); });
-        tools.addView(mModelPill, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(32)));
-        Ui.margins(mModelPill, dp(8), 0, dp(6), 0);
+        mModelPill.setOnClickListener(v -> { hideTray(); hideLevels(); mHost.pickModel(); });
 
-        tools.addView(Ui.spacer(mActivity));
+        mLevelPill = Ui.row(mActivity);
+        mLevelPill.setPadding(dp(10), 0, dp(10), 0);
+        mLevelPill.setBackground(Ui.ripple(mActivity, Ui.SURFACE2, 16, Ui.BORDER));
+        mLevelPill.setMinimumHeight(dp(32));
+        mLevelBars = new Reasoning.Bars(mActivity);
+        mLevelPill.addView(mLevelBars, new LinearLayout.LayoutParams(dp(14), dp(12)));
+        mLevelText = Ui.text(mActivity, 12.5f, Ui.TEXT2, "");
+        mLevelText.setSingleLine(true);
+        mLevelPill.addView(mLevelText);
+        Ui.margins(mLevelText, dp(6), 0, 0, 0);
+        mLevelPill.setOnClickListener(v -> toggleLevels());
+
+        PillRow pills = new PillRow(mActivity, dp(6));
+        pills.addView(mModelPill, new ViewGroup.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(32)));
+        pills.addView(mLevelPill, new ViewGroup.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(32)));
+        tools.addView(pills, new LinearLayout.LayoutParams(0, dp(34), 1f));
+        Ui.margins(pills, dp(8), 0, dp(6), 0);
         mMic = new MicView(mActivity);
         mMic.setContentDescription("Dictate");
         mMic.setBackground(Ui.ripple(mActivity, Ui.SURFACE, 18, 0));
@@ -272,8 +315,62 @@ final class Composer {
 
     private void hideTray() { mTray.setVisibility(View.GONE); }
 
+    // ---------------------------------------------------------------- how long it thinks
+
+    boolean levelsOpen() { return mLevelScroll.getVisibility() == View.VISIBLE; }
+    void hideLevels() { mLevelScroll.setVisibility(View.GONE); }
+
+    void toggleLevels() {
+        if (levelsOpen()) { hideLevels(); return; }
+        hideTray();
+        mSlashScroll.setVisibility(View.GONE);
+        mActivity.hideKeyboard();
+        renderLevels();
+        mLevelScroll.setVisibility(View.VISIBLE);
+    }
+
+    /** The levels with what each is for, over the message box, and whether thinking stays open. */
+    private void renderLevels() {
+        mLevelList.removeAllViews();
+        Reasoning.Can can = mHost.can();
+        Reasoning.Level now = mHost.level();
+        if (!can.think) {
+            TextView t = Ui.text(mActivity, 13, Ui.MUTED, "This model doesn't let you change how long it thinks.");
+            t.setPadding(dp(16), dp(12), dp(16), dp(12));
+            mLevelList.addView(t, Ui.match());
+        } else for (final Reasoning.Level l : Reasoning.LEVELS) {
+            if (l.bars == 0 && !can.stop) continue;
+            boolean on = l == now;
+            LinearLayout row = Ui.row(mActivity);
+            row.setPadding(dp(16), 0, dp(16), 0);
+            row.setMinimumHeight(dp(40));
+            row.setBackground(Ui.ripple(mActivity, on ? Ui.SURFACE2 : 0, 0, 0));
+            Reasoning.Bars bars = new Reasoning.Bars(mActivity);
+            bars.set(l.bars);
+            row.addView(bars, new LinearLayout.LayoutParams(dp(16), dp(13)));
+            TextView name = Ui.text(mActivity, 14, Ui.TEXT, l.name);
+            name.setTypeface(on ? Ui.SEMI : Ui.MEDIUM);
+            row.addView(name);
+            Ui.margins(name, dp(12), 0, dp(10), 0);
+            TextView hint = Ui.text(mActivity, 13, Ui.MUTED, l.hint);
+            hint.setSingleLine(true);
+            hint.setEllipsize(TextUtils.TruncateAt.END);
+            row.addView(hint, Ui.weight());
+            if (on) row.addView(Screen.icon(mActivity, "check", Ui.TEXT, 15));
+            row.setOnClickListener(v -> { mHost.pickLevel(l); hideLevels(); update(); });
+            mLevelList.addView(row, Ui.match());
+        }
+        View line = Sheets.divider(mActivity);
+        mLevelList.addView(line);
+        Ui.margins(line, 0, dp(4), 0, 0);
+        View show = Sheets.switchRow(mActivity, "Always show thinking", null, Reasoning.alwaysShown(mActivity),
+            on -> { Reasoning.alwaysShow(mActivity, on); mHost.thinkingShown(); });
+        mLevelList.addView(show, Ui.match());
+    }
+
     private void updateSlash(String raw) {
         if (mSlashScroll == null) return;
+        if (!raw.isEmpty()) hideLevels();
         if (!raw.startsWith("/") || raw.contains(" ") || raw.contains("\n")) {
             mSlashScroll.setVisibility(View.GONE);
             return;

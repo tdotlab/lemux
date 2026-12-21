@@ -1,11 +1,9 @@
 package com.termux.app.lemux;
 
-import android.content.res.ColorStateList;
 import android.view.View;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
-import android.widget.Switch;
 import android.widget.TextView;
 
 /** App-wide settings: how it looks, the Hermes gateway behind it, the terminal, and versions.
@@ -58,6 +56,8 @@ final class SettingsScreen extends Screen implements Gateway.Listener {
                 a.mPrefs.edit().putBoolean("motion", on).apply();
                 BotView.motionChanged();
             }));
+        addToGroup(look, switchRow("Always show thinking", "What an agent works through before it answers, open in every chat.",
+            Reasoning.alwaysShown(a), on -> Reasoning.alwaysShow(a, on)));
         mBody.addView(sectionLabel("LOOK"));
         addPadded(mBody, look, 0);
 
@@ -119,31 +119,7 @@ final class SettingsScreen extends Screen implements Gateway.Listener {
         mBody.addView(note);
     }
 
-    interface Toggle { void set(boolean on); }
-
-    private View switchRow(String label, String hint, boolean on, final Toggle t) {
-        LinearLayout row = Ui.row(a);
-        row.setPadding(dp(20), dp(12), dp(16), dp(12));
-        row.setMinimumHeight(dp(60));
-        LinearLayout text = Ui.column(a);
-        text.addView(Ui.text(a, 15, Ui.TEXT, label));
-        TextView h = Ui.text(a, 13, Ui.MUTED, hint);
-        text.addView(h);
-        Ui.margins(h, 0, dp(2), dp(12), 0);
-        row.addView(text, Ui.weight());
-        final Switch s = new Switch(a);
-        s.setChecked(on);
-        int[][] states = {{android.R.attr.state_checked}, {}};
-        if (android.os.Build.VERSION.SDK_INT >= 23) {
-            s.setThumbTintList(new ColorStateList(states, new int[]{Ui.ON_ACCENT, Ui.MUTED}));
-            s.setTrackTintList(new ColorStateList(states, new int[]{Ui.GREEN, Ui.SURFACE2}));
-        }
-        s.setOnCheckedChangeListener((b, checked) -> t.set(checked));
-        row.addView(s);
-        row.setBackground(Ui.press(a));
-        row.setOnClickListener(v -> s.toggle());
-        return row;
-    }
+    private View switchRow(String label, String hint, boolean on, Sheets.Toggle t) { return Sheets.switchRow(a, label, hint, on, t); }
 
     private View fontSizeRow() {
         LinearLayout row = Ui.row(a);
