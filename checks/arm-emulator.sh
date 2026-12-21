@@ -10,11 +10,54 @@ adb root; sleep 4; adb wait-for-device
 adb shell getprop ro.product.cpu.abilist
 tmp=$(mktemp -d)
 cat > "$tmp/front.c" <<'C'
+#define _GNU_SOURCE
+#include <errno.h>
+#include <fcntl.h>
+#include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
+#include <sys/personality.h>
+#include <sys/prctl.h>
+#include <sys/resource.h>
+#include <sys/wait.h>
 #include <unistd.h>
+#define RUN "/system/bin/ndk_translation_program_runner_binfmt_misc"
+#define BASH "/data/data/com.lmxlab/files/usr/bin/bash"
+extern char **environ;
+static void cat(FILE *o, const char *p) { char b[4096]; int n, f = open(p, O_RDONLY); fprintf(o, "--- %s\n", p); fflush(o); while (f >= 0 && (n = read(f, b, sizeof b)) > 0) write(fileno(o), b, n); close(f); }
 int main(int argc, char **argv) {
     unsetenv("LD_PRELOAD");
-    execv("/system/bin/ndk_translation_program_runner_binfmt_misc", argv);
+    int fd = open(getenv("ARM_PROBE") ? getenv("ARM_PROBE") : "/data/data/com.lmxlab/files/probe.txt", O_CREAT | O_EXCL | O_WRONLY, 0644);
+    if (fd >= 0) {
+        FILE *o = fdopen(fd, "w");
+        fprintf(o, "personality %x\n", personality(0xffffffff));
+        cat(o, "/proc/self/status"); cat(o, "/proc/self/limits"); cat(o, "/proc/self/attr/current");
+        for (char **e = environ; *e; e++) fprintf(o, "env %.200s\n", *e);
+        for (int i = 0; i < argc; i++) fprintf(o, "arg %.200s\n", argv[i]);
+        fflush(o);
+        for (int v = 0; v < 8; v++) {
+            pid_t p = fork();
+            if (!p) {
+                char *a[] = {RUN, BASH, "bash", "--version", 0};
+                char *none[] = {"PATH=/system/bin", 0}, *few[] = {"PATH=/system/bin", "ANDROID_ROOT=/system", "ANDROID_DATA=/data", "ANDROID_ART_ROOT=/apex/com.android.art", "ANDROID_I18N_ROOT=/apex/com.android.i18n", "ANDROID_TZDATA_ROOT=/apex/com.android.tzdata", 0};
+                struct rlimit r = {8 << 20, 8 << 20};
+                if (v == 1) personality(0);
+                if (v == 2) personality(ADDR_NO_RANDOMIZE);
+                if (v == 3) personality(ADDR_COMPAT_LAYOUT);
+                if (v == 4) setrlimit(RLIMIT_STACK, &r);
+                if (v == 7) for (int i = 3; i < 1024; i++) if (i != fd) close(i);
+                if (v == 7) prctl(PR_SET_DUMPABLE, 1);
+                dup2(fd, 1); dup2(fd, 2);
+                execve(RUN, a, v == 5 ? none : v == 6 ? few : environ);
+                _exit(126);
+            }
+            int st = 0; waitpid(p, &st, 0);
+            fprintf(o, "variant %d: exit %d signal %d\n", v, WIFEXITED(st) ? WEXITSTATUS(st) : -1, WIFSIGNALED(st) ? WTERMSIG(st) : 0);
+            fflush(o);
+        }
+        fclose(o);
+    }
+    execv(RUN, argv);
     return 127;
 }
 C
