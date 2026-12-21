@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The launcher's blob as a one-colour status bar icon, its eyes cut out. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="64"
+    android:viewportHeight="64">
+    <group android:pivotX="32" android:pivotY="32.35" android:scaleX="1.2" android:scaleY="1.2">
+        <path android:fillColor="#FFFFFFFF" android:fillType="evenOdd" android:pathData="M33 10c12 0 21 7 22 19 1 13-3 23-14 25-6 1-12 1-18-1C13 51 9 43 9 32 9 18 20 10 33 10z M24,28.7 a3.1,3.1 0 0 1 6.2,0 v4.6 a3.1,3.1 0 0 1 -6.2,0 z M34.8,28.7 a3.1,3.1 0 0 1 6.2,0 v4.6 a3.1,3.1 0 0 1 -6.2,0 z" />
+    </group>
+</vector>

@@ -41,7 +41,9 @@ final class Gateway {
     void unlisten(Listener l) { mListeners.remove(l); }
 
     private void set(final State s, final String detail) {
+        boolean changed = mState != s;
         mState = s;
+        if (changed) Background.refresh();
         mDetail = detail == null ? "" : detail;
         mMain.post(() -> {
             for (Listener l : new ArrayList<>(mListeners)) l.gateway(mState, mDetail);
@@ -77,6 +79,15 @@ final class Gateway {
             }
             if (rerun) ensure(app, true);
         }, "lemux-gateway").start();
+    }
+
+    /** Quit: ends the gateway itself, not only our view of it. Blocks; any worker thread. */
+    void stop(Context app) {
+        if (Lemux.installed() && Hermes.listening()) {
+            log("$ hermes gateway stop -y");
+            Lemux.run(app, "hermes gateway stop -y </dev/null", this::log, 40_000);
+        }
+        set(State.STOPPED, "");
     }
 
     private void run(Context app, boolean restart) {

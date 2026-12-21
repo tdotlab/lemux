@@ -9,7 +9,7 @@ import java.io.StringWriter;
 
 /** Keeps the last crash. Any uncaught exception, on any thread, is written to files/lemux-crash.txt
  *  before the process dies; the next launch shows it instead of walking into the same wall. */
-final class Crash {
+public final class Crash {
 
     private Crash() {}
 
@@ -17,7 +17,7 @@ final class Crash {
 
     static File file(Context c) { return new File(c.getFilesDir(), "lemux-crash.txt"); }
 
-    static synchronized void install(Context ctx) {
+    public static synchronized void install(Context ctx) {
         if (sInstalled) return;
         sInstalled = true;
         final Context app = ctx.getApplicationContext();

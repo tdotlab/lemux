@@ -1,0 +1,50 @@
+# Checks a branch without building or publishing anything a phone could install: lint and the
+# Robolectric walk (frontend/test) of Lemux as apk/build-app.sh assembles it.
+name: Checks
+on:
+  push:
+    branches-ignore: [main]
+    paths:
+      - apk/**
+      - prefix/**
+      - frontend/**
+      - checks/**
+      - .github/workflows/checks.yml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: checks-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  code:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Tools
+        run: bash checks/tools.sh
+      - name: Lint and tests
+        run: |
+          set -a; . apk/lemux.env; set +a
+          sudo mkdir -p "/data/data/$PKG/files" && sudo chmod -R 777 /data
+          # A stand-in for the 150 MB Linux side; nothing here unpacks it.
+          python3 -c "import zipfile; zipfile.ZipFile('system.zip', 'w').writestr('SYMLINKS.txt', '')"
+          python3 apk/add-prefix.py prefix.zip "$PKG"
+          WORK=$PWD/work BOOTSTRAP=$PWD/system.zip PREFIX_ZIP=$PWD/prefix.zip RES=$PWD/$RES_DIR FRONT=$PWD/$FRONT_DIR \
+            GRADLE_TASKS=":app:lintDebug :app:testDebugUnitTest --tests '*LemuxSmokeTest*' --continue" \
+            bash apk/build-app.sh
+      - name: What failed
+        if: failure()
+        run: |
+          cd work/termux-app/app/build
+          cat reports/lint-results-debug.txt 2>/dev/null | head -150
+          python3 - <<'PY'
+          import glob, xml.etree.ElementTree as E
+          for f in glob.glob("test-results/**/*.xml", recursive=True):
+              for t in E.parse(f).iter("testcase"):
+                  for bad in list(t.findall("failure")) + list(t.findall("error")):
+                      print("\nFAILED", t.get("name"), "\n", "\n".join((bad.text or "").splitlines()[:25]))
+          PY

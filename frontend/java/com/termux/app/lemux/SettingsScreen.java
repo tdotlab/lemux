@@ -97,10 +97,10 @@ final class SettingsScreen extends Screen implements Gateway.Listener {
 
         LinearLayout term = group();
         addToGroup(term, switchRow("Extra keys", "Esc, Tab, Ctrl and arrows above the keyboard.",
-            a.terminalExtraKeysShown(), on -> a.setTerminalExtraKeysShown(on)));
+            a.terminals().keysShown(), on -> a.terminals().showKeys(on)));
         addToGroup(term, fontSizeRow());
-        addToGroup(term, switchRow("Keep screen on", "Stop the display dimming while you're in a shell.",
-            a.terminalKeepScreenOn(), on -> a.setTerminalKeepScreenOn(on)));
+        addToGroup(term, switchRow("Keep screen on", "Stop the display dimming while the terminal is open.",
+            a.terminals().screenOn(), on -> a.terminals().setScreenOn(on)));
         addToGroup(term, infoRow("Open the terminal", null, v -> a.openTerminal(null)));
         mBody.addView(sectionLabel("TERMINAL"));
         addPadded(mBody, term, 0);
@@ -151,18 +151,18 @@ final class SettingsScreen extends Screen implements Gateway.Listener {
         row.setMinimumHeight(dp(56));
         LinearLayout text = Ui.column(a);
         text.addView(Ui.text(a, 15, Ui.TEXT, "Text size"));
-        text.addView(Ui.text(a, 13, Ui.MUTED, "Terminal font size. Pinch-zoom still works."));
+        text.addView(Ui.text(a, 13, Ui.MUTED, "You can also pinch in the terminal."));
         row.addView(text, Ui.weight());
         final TextView value = Ui.mono(a, 13, Ui.TEXT2);
-        value.setText(a.terminalFontDp() + "dp");
+        value.setText(a.terminals().fontDp() + "dp");
         value.setPadding(dp(10), 0, dp(10), 0);
         TextView minus = stepButton("−", "Smaller text", v -> {
-            a.stepTerminalFont(false);
-            value.setText(a.terminalFontDp() + "dp");
+            a.terminals().stepFont(false);
+            value.setText(a.terminals().fontDp() + "dp");
         });
         TextView plus = stepButton("+", "Larger text", v -> {
-            a.stepTerminalFont(true);
-            value.setText(a.terminalFontDp() + "dp");
+            a.terminals().stepFont(true);
+            value.setText(a.terminals().fontDp() + "dp");
         });
         row.addView(minus, new LinearLayout.LayoutParams(dp(36), dp(36)));
         row.addView(value);
@@ -204,7 +204,7 @@ final class SettingsScreen extends Screen implements Gateway.Listener {
         final MaxHeightScroll scroll = new MaxHeightScroll(a, dp(320));
         scroll.setBackground(Ui.round(a, Ui.CODE_BG, 12, 0));
         scroll.addView(out, new FrameLayout.LayoutParams(MATCH, WRAP));
-        final android.app.Dialog d = Sheets.panel(a, "Hermes updates", "Runs apt through Lemux's retarget hook. Takes a minute if a new canary is out.",
+        final android.app.Dialog d = Sheets.panel(a, "Hermes updates", "Takes a few minutes if there is a new version.",
             scroll, "Close", null, null, null);
         d.show();
         a.work(() -> {

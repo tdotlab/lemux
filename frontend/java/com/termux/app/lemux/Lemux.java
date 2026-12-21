@@ -62,6 +62,7 @@ final class Lemux {
         env.put("TERM", "dumb");
         env.put("NO_COLOR", "1");
         env.put("LEMUX", "1");
+        env.put("TERMUX_PKG_NO_MIRROR_SELECT", "1"); // pkg: use the chosen server, don't test them all
         return env;
     }
 
@@ -142,8 +143,6 @@ final class Lemux {
             return -1;
         }
         String script = "set -e\n"
-            + "if [ -x \"$PREFIX/etc/termux/termux-bootstrap/second-stage/termux-bootstrap-second-stage.sh\" ]; then "
-            + "DEBIAN_FRONTEND=noninteractive \"$PREFIX/etc/termux/termux-bootstrap/second-stage/termux-bootstrap-second-stage.sh\" </dev/null || true; fi\n"
             + "dpkg -i " + q(tmp.getAbsolutePath()) + "\n"
             + "rm -f " + q(tmp.getAbsolutePath()) + "\n"
             + "mkdir -p \"$PREFIX/var/lib/lmxlab\" && touch \"$PREFIX/var/lib/lmxlab/get-hermes.done\"\n"
@@ -162,7 +161,7 @@ final class Lemux {
     }
 
     /** Idempotent repair for fresh and upgraded installs: ensures API config, marks Hermes
-     *  installed for login scripts, suppresses Termux's MOTD, and settles the CLI's first-run
+     *  installed for login scripts, keeps the login quiet, and settles the CLI's first-run
      *  telemetry prompt. */
     static void healInstalled(Context ctx) {
         if (!installed()) return;
@@ -187,7 +186,7 @@ final class Lemux {
         }
     }
 
-    /** Suppresses Termux's stock "Welcome to Termux!" MOTD when the user opens the terminal. */
+    /** Tells login to go straight to the prompt. */
     private static void ensureHushLogin() {
         File hush = new File(home(), ".hushlogin");
         if (!hush.exists()) writeText(hush, "");

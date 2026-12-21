@@ -7,16 +7,18 @@ import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
 
-/** First run: the Linux environment, then Hermes itself, then what it thinks with. */
-final class WelcomeScreen extends Screen {
+/** First launch: setting up (Setup does the work, this draws it), then what Hermes thinks with. */
+final class WelcomeScreen extends Screen implements Setup.Listener {
 
-    static final int PREPARING = 0, INSTALL = 1, PROVIDER = 2;
+    static final int SETUP = 0, PROVIDER = 1;
 
-    private int mState;
+    private final int mState;
     private LinearLayout mBody;
-    private TextView mTitle, mText, mLog;
-    private ScrollView mLogScroll;
-    private boolean mInstalling, mAutoStarted;
+    private TextView mTitle, mText, mStep;
+    private BarView mBar;
+    private TextView mLog;
+    private Setup.Step mDrawn;
+    private boolean mDetails;
 
     WelcomeScreen(LemuxActivity a, int state) {
         super(a);
@@ -49,128 +51,108 @@ final class WelcomeScreen extends Screen {
         col.addView(mBody, new LinearLayout.LayoutParams(MATCH, WRAP));
         Ui.margins(mBody, 0, dp(28), 0, 0);
         scroll.addView(col, new FrameLayout.LayoutParams(MATCH, WRAP));
-        render();
+        if (mState == SETUP) renderSetup();
+        else {
+            mTitle.setText("Hermes lives here now");
+            mText.setText("It runs on your phone, keeps its own memory, and can make other agents for you later. "
+                + "First, pick what it thinks with.");
+            renderProviders();
+        }
         return scroll;
-    }
-
-    void setState(int state) {
-        mState = state;
-        if (built()) render();
     }
 
     @Override
     void onShow() {
-        if (!a.started()) return;
-        if (mState == INSTALL && !mInstalling && Lemux.installed()) { a.route(); return; }
-        // Signed in some other way (the terminal tab, a restored ~/.hermes): skip the picker.
-        if (mState == PROVIDER && Agents.configured(a)) { a.goHome(); return; }
+        if (mState == SETUP) {
+            Setup.listen(this);
+            if (a.started() && Setup.ready()) a.route(); // it finished under another page
+            else setup();
+        } else if (Agents.configured(a)) {
+            a.goHome(); // signed in some other way: the terminal, a restored ~/.hermes
+        }
     }
 
-    private void render() {
+    @Override void onHide() { Setup.unlisten(this); }
+
+    // ------------------------------------------------------------------ setting up
+
+    @Override
+    public void setup() {
+        if (!built() || mState != SETUP) return;
+        if (Setup.step() != mDrawn) renderSetup();
+        if (mBar != null) mBar.set(Setup.percent());
+        if (mStep != null) mStep.setText(stepText());
+        if (mLog != null) mLog.setText(Setup.log().trim());
+    }
+
+    private String stepText() {
+        if (Setup.step() == Setup.Step.SYSTEM) return Setup.percent() < 31 ? "Unpacking the system" : "Getting its programs ready";
+        if (Setup.percent() >= 95) return "Almost there";
+        return Lemux.bundled(a) ? "Unpacking Hermes" : "Downloading Hermes";
+    }
+
+    private void renderSetup() {
+        mDrawn = Setup.step();
         mBody.removeAllViews();
-        switch (mState) {
-            case PREPARING:
-                mTitle.setText("Setting up");
-                mText.setText("Preparing your device environment. This happens once.");
-                BotView.Spinner sp = new BotView.Spinner(a, Ui.MUTED);
-                LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(28), dp(28));
-                lp.gravity = Gravity.CENTER_HORIZONTAL;
-                mBody.addView(sp, lp);
-                break;
-            case INSTALL:
-                mTitle.setText("Setting up Hermes");
-                mText.setText(Lemux.bundled(a)
-                    ? "Unpacking Hermes, which came inside the app. About a minute, no download."
-                    : "Downloading Hermes into this app. A few minutes on Wi-Fi.");
-                renderInstall();
-                break;
-            default:
-                mTitle.setText("Hermes lives here now");
-                mText.setText("It runs on your phone, keeps its own memory, and can make other agents for you later. "
-                    + "First, pick what it thinks with.");
-                renderProviders();
+        mBar = null;
+        mStep = mLog = null;
+        if (mDrawn == Setup.Step.FAILED) { renderProblem(); return; }
+        mTitle.setText("Setting up");
+        mText.setText(Lemux.bundled(a)
+            ? "Lemux is unpacking what it needs onto your phone. It happens once, takes a few minutes, and downloads nothing."
+            : "Lemux is getting what it needs onto your phone. It happens once and takes a few minutes on Wi-Fi.");
+        mBar = new BarView(a);
+        mBar.set(Setup.percent());
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(MATCH, dp(6));
+        lp.setMargins(dp(24), dp(8), dp(24), 0);
+        mBody.addView(mBar, lp);
+        mStep = Ui.text(a, 14, Ui.TEXT2, stepText());
+        mStep.setGravity(Gravity.CENTER);
+        mBody.addView(mStep, new LinearLayout.LayoutParams(MATCH, WRAP));
+        Ui.margins(mStep, 0, dp(14), 0, 0);
+        TextView leave = Ui.text(a, 13, Ui.FAINT, "You can leave the app. It keeps going.");
+        leave.setGravity(Gravity.CENTER);
+        mBody.addView(leave, new LinearLayout.LayoutParams(MATCH, WRAP));
+        Ui.margins(leave, 0, dp(6), 0, 0);
+    }
+
+    private void renderProblem() {
+        mTitle.setText(Setup.problem());
+        mText.setText(Setup.advice());
+        addButton(Ui.button(a, "Try again", true), 0, v -> Setup.start(a));
+        if (Setup.needsRoom()) {
+            addButton(Ui.button(a, "Open storage settings", false), 10, v -> openStorage());
+            return;
+        }
+        if (Setup.systemReady()) addButton(Ui.button(a, "Open the terminal", false), 10, v -> a.openTerminal(null));
+        TextView more = Ui.text(a, 14, Ui.TEXT2, mDetails ? "Hide details" : "Show details");
+        more.setGravity(Gravity.CENTER);
+        more.setPadding(dp(16), dp(16), dp(16), dp(12));
+        more.setOnClickListener(v -> { mDetails = !mDetails; renderSetup(); });
+        mBody.addView(more, new LinearLayout.LayoutParams(MATCH, WRAP));
+        if (!mDetails) return;
+        mLog = Ui.mono(a, 11.5f, Ui.MUTED);
+        mLog.setPadding(dp(14), dp(12), dp(14), dp(12));
+        mLog.setTextIsSelectable(true);
+        mLog.setBackground(Ui.round(a, Ui.CODE_BG, 14, Ui.BORDER));
+        mLog.setText(Setup.log().trim());
+        mBody.addView(mLog, new LinearLayout.LayoutParams(MATCH, WRAP));
+    }
+
+    private void openStorage() {
+        String[] pages = {"android.os.storage.action.MANAGE_STORAGE", android.provider.Settings.ACTION_INTERNAL_STORAGE_SETTINGS,
+            android.provider.Settings.ACTION_SETTINGS};
+        for (String p : pages) {
+            try { a.startActivity(new android.content.Intent(p)); return; } catch (Exception ignored) {}
         }
     }
 
-    // ------------------------------------------------------------------ install
-
-    private void renderInstall() {
-        if (mLog == null) {
-            mLog = Ui.mono(a, 11.5f, Ui.MUTED);
-            mLog.setPadding(dp(14), dp(12), dp(14), dp(12));
-            mLogScroll = new ScrollView(a);
-            mLogScroll.setBackground(Ui.round(a, Ui.CODE_BG, 14, Ui.BORDER));
-            mLogScroll.addView(mLog);
-        }
-        if (mLogScroll.getParent() != null) ((android.view.ViewGroup) mLogScroll.getParent()).removeView(mLogScroll);
-        if (mInstalling || mLog.length() > 0) {
-            mBody.addView(mLogScroll, new LinearLayout.LayoutParams(MATCH, dp(240)));
-        }
-        if (mInstalling) {
-            TextView t = Ui.text(a, 14, Ui.MUTED, "You can leave the app; it keeps going.");
-            t.setGravity(Gravity.CENTER);
-            mBody.addView(t);
-            Ui.margins(t, 0, dp(16), 0, 0);
-            return;
-        }
-        boolean failed = mLog.length() > 0;
-        if (!failed && !mAutoStarted && a.started()) {
-            // Nothing to ask: Hermes is the point of the app. Start straight away.
-            mAutoStarted = true;
-            mBody.post(this::install);
-            return;
-        }
-        TextView go = Ui.button(a, failed ? "Try again" : "Install Hermes", true);
-        go.setOnClickListener(v -> install());
-        addButton(go, 16);
-        if (failed) {
-            TextView term = Ui.button(a, "Open the terminal", false);
-            term.setOnClickListener(v -> a.openTerminal("get-hermes"));
-            addButton(term, 10);
-        }
-    }
-
-    private void addButton(TextView b, int topDp) {
+    private void addButton(TextView b, int topDp, View.OnClickListener l) {
         b.setGravity(Gravity.CENTER);
         b.setMinHeight(dp(50));
+        b.setOnClickListener(l);
         mBody.addView(b, new LinearLayout.LayoutParams(MATCH, WRAP));
         Ui.margins(b, 0, dp(topDp), 0, 0);
-    }
-
-    private void install() {
-        mInstalling = true;
-        mLog.setText("");
-        render();
-        a.work(() -> {
-            // The APK carries Hermes; get-hermes (Nous's apt repo) is the fallback for builds that don't.
-            int first = Lemux.installBundled(a, this::appendLog);
-            if (first != 0 && first != -2) appendLog("Trying the download instead.");
-            final int code = first == 0 ? 0
-                    : Lemux.run(a, "DEBIAN_FRONTEND=noninteractive get-hermes </dev/null", this::appendLog, 45 * 60_000);
-            a.ui(() -> {
-                mInstalling = false;
-                if (code == 0 && Lemux.installed()) {
-                    ModelSetup.prewarm(a);
-                    a.route();
-                    return;
-                }
-                appendLogNow(code < 0 ? "Timed out." : "get-hermes exited with " + code + ".");
-                a.toast("Hermes didn't install. The log says why.");
-                render();
-            });
-        });
-    }
-
-    private void appendLog(final String line) {
-        a.ui(() -> appendLogNow(line));
-    }
-
-    private void appendLogNow(String line) {
-        if (mLog == null) return;
-        String l = Lemux.strip(line);
-        if (mLog.length() > 20_000) mLog.setText(mLog.getText().subSequence(mLog.length() - 12_000, mLog.length()));
-        mLog.append(l + "\n");
-        mLogScroll.post(() -> mLogScroll.fullScroll(View.FOCUS_DOWN));
     }
 
     // ------------------------------------------------------------------ provider

@@ -44,7 +44,7 @@ final class CrashScreen extends Screen {
 
         LinearLayout row = Ui.row(a);
         TextView carry = Ui.button(a, "Carry on", true);
-        carry.setOnClickListener(v -> { Crash.clear(a); a.route(); });
+        carry.setOnClickListener(v -> { Crash.clear(a); a.begin(); });
         TextView copy = Ui.button(a, "Copy", false);
         copy.setOnClickListener(v -> {
             ClipboardManager cm = (ClipboardManager) a.getSystemService(Context.CLIPBOARD_SERVICE);

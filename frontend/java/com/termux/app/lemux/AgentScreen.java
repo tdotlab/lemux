@@ -141,7 +141,7 @@ final class AgentScreen extends Screen implements Gateway.Listener {
 
         LinearLayout safety = group();
         addToGroup(safety, infoRow("Approvals", Agents.approvalsLabel(Agents.approvals(ag.id)), v -> approvals(ag)));
-        addToGroup(safety, infoRow("Terminal", "Integrated shell", v -> a.openTerminal(null)));
+        addToGroup(safety, infoRow("Terminal", "A real shell on this phone", v -> a.openTerminal(null)));
         mBody.addView(sectionLabel("SAFETY"));
         addPadded(mBody, safety, 0);
 
@@ -393,7 +393,7 @@ final class AgentScreen extends Screen implements Gateway.Listener {
         final Dialog[] d = new Dialog[1];
         Sheets.sheetRow(body, "Rename", null, false, false, v -> { d[0].dismiss(); rename(ag); });
         Sheets.sheetRow(body, "Change look", "Shape and colour", false, false, v -> { d[0].dismiss(); a.push(new CreateScreen(a, ag.id)); });
-        Sheets.sheetRow(body, "Open in the terminal", "Integrated shell", false, false, v -> { d[0].dismiss(); a.openTerminal(null); });
+        Sheets.sheetRow(body, "Open in the terminal", "A real shell on this phone", false, false, v -> { d[0].dismiss(); a.openTerminal(null); });
         if (!ag.isDefault()) Sheets.sheetRow(body, "Delete " + ag.name, null, false, true, v -> { d[0].dismiss(); delete(ag); });
         d[0] = Sheets.sheet(body);
         d[0].show();

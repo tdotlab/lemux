@@ -1,8 +1,9 @@
 # Builds Lemux (com.lmxlab, apk/lemux.env: native chat screens over Hermes) or Hermit
 # (com.hermit, apk/apk.env: the spare terminal-only Termux). Both start from Tenrex's published
 # arm64 bootstrap, renamed, with prefix/ added (the retarget hook, Nous's Hermes apt source,
-# get-hermes and its first-login prompt). Push runs build Lemux and keep the APK as a workflow
+# get-hermes and its first-login prompt). Pushes to main build Lemux and keep the APK as a workflow
 # artifact when storage allows; manual runs build the chosen env file and publish a prerelease.
+# Other branches get the quicker checks.yml instead.
 name: APK
 on:
   workflow_dispatch:
@@ -11,6 +12,7 @@ on:
         description: Inputs file (apk/lemux.env for Lemux, apk/apk.env for Hermit)
         default: apk/lemux.env
   push:
+    branches: [main]
     paths:
       - apk/**
       - prefix/**
@@ -52,6 +54,7 @@ jobs:
           python3 apk/rename-bootstrap.py in.zip bootstrap-aarch64.zip "$BOOTSTRAP_PKG" "$PKG"
           python3 apk/fix-bootstrap.py bootstrap-aarch64.zip "/data/data/$PKG/files/usr" aarch64 $DROP_PACKAGES
           python3 apk/add-prefix.py bootstrap-aarch64.zip "$PKG"
+          python3 apk/add-prefix.py prefix.zip "$PKG"
           rm in.zip
           sha256sum bootstrap-aarch64.zip
           unzip -l bootstrap-aarch64.zip | tail -1
@@ -80,9 +83,10 @@ jobs:
           docker pull -q ghcr.io/termux/package-builder:latest
           docker run -d --init --name apk-builder ghcr.io/termux/package-builder:latest sleep infinity >/dev/null
           docker cp bootstrap-aarch64.zip apk-builder:/home/builder/bootstrap-aarch64.zip
+          docker cp prefix.zip apk-builder:/home/builder/prefix.zip
           docker cp "$RES_DIR" apk-builder:/home/builder/lmx-res
           docker cp apk/build-app.sh apk-builder:/home/builder/build-app.sh
-          files="/home/builder/bootstrap-aarch64.zip /home/builder/lmx-res /home/builder/build-app.sh"
+          files="/home/builder/bootstrap-aarch64.zip /home/builder/prefix.zip /home/builder/lmx-res /home/builder/build-app.sh"
           if [ -n "$FRONT_DIR" ]; then
             docker cp "$FRONT_DIR" apk-builder:/home/builder/lmx-front
             files="$files /home/builder/lmx-front"
@@ -98,7 +102,7 @@ jobs:
         run: |
           front=; [ -n "$FRONT_DIR" ] && front=/home/builder/lmx-front
           deb=; [ -n "$HERMES_DEB_URL" ] && deb=/home/builder/hermes-agent.deb
-          docker exec -e PKG -e NAME -e LAB_VERSION -e FRONT="$front" -e HERMES_DEB="$deb" apk-builder bash /home/builder/build-app.sh
+          docker exec -e PKG -e NAME -e LAB_VERSION -e FRONT="$front" -e HERMES_DEB="$deb" -e PREFIX_ZIP=/home/builder/prefix.zip apk-builder bash /home/builder/build-app.sh
           docker cp "apk-builder:$(docker exec apk-builder bash -c 'ls /home/builder/termux-app/app/build/outputs/apk/debug/*arm64-v8a.apk')" "$APK"
           sha256sum "$APK" | tee SHA256SUMS
           ls -l "$APK"

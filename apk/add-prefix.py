@@ -3,6 +3,9 @@
 
     add-prefix.py BOOTSTRAP.zip PKG
 
+A zip that doesn't exist yet is made with prefix/ alone in it: Lemux carries that one too, to lay
+our files down again after an app update (lemux/Prefix.java).
+
 prefix/ is written for com.lmxlab. For another package of the same length (com.hermit,
 the spare terminal build) every "com.lmxlab" in a file is replaced by PKG and every
 "lmxlab" in a file or path by the part after "com.", so the retarget hook, get-hermes and
@@ -22,7 +25,7 @@ def main(zip_path, pkg):
     if len(pkg) != len(BASE) or not pkg.startswith("com."):
         sys.exit("PKG must look like com.xxxxxx (10 characters), got %r" % pkg)
     leaf = pkg[4:]
-    existing = set(zipfile.ZipFile(zip_path).namelist())
+    existing = set(zipfile.ZipFile(zip_path).namelist()) if os.path.exists(zip_path) else set()
     added = []
     with zipfile.ZipFile(zip_path, "a", zipfile.ZIP_DEFLATED, compresslevel=9) as z:
         for root, _, names in os.walk(PREFIX):

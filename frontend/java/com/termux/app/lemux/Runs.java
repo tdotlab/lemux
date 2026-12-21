@@ -78,6 +78,13 @@ final class Runs {
         return n;
     }
 
+    /** Every agent with a turn running, for the notification. Main thread. */
+    static Set<String> workingAgents() {
+        Set<String> out = new HashSet<>();
+        for (Run r : sRuns.values()) if (!r.done) out.add(r.profile);
+        return out;
+    }
+
     static boolean isRunning(String profile, String session) {
         Run r = get(profile, session);
         return r != null && !r.done;
@@ -133,6 +140,7 @@ final class Runs {
         Run old = sRuns.get(r.key());
         if (old != null && !old.done && old.stream != null) old.stream.cancel();
         sRuns.put(r.key(), r);
+        Background.refresh();
         r.stream = Hermes.chat(r.profile, session, message, new Hermes.Events() {
             @Override public void event(final String name, final JSONObject data) {
                 sMain.post(() -> handle(r, name, data));
@@ -281,6 +289,7 @@ final class Runs {
         r.approval = null;
         if (error != null && r.error == null) r.error = error;
         if (!r.key().equals(sOpen)) markUnread(r.key());
+        Background.refresh();
         changed(r, true);
     }
 

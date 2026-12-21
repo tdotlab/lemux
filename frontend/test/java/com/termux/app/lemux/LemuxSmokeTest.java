@@ -2,7 +2,6 @@ package com.termux.app.lemux;
 
 import android.os.Bundle;
 import android.os.Looper;
-import android.widget.FrameLayout;
 
 import org.junit.After;
 import org.junit.Assert;
@@ -37,37 +36,13 @@ import static org.robolectric.Shadows.shadowOf;
 @LooperMode(LooperMode.Mode.PAUSED)
 public class LemuxSmokeTest {
 
-    /** LemuxActivity with the Termux hooks stubbed out: no bootstrap, no terminal sessions. */
+    /** The real activity, minus the background service that holds the shells. */
     public static class TestActivity extends LemuxActivity {
         @Override protected void onCreate(Bundle b) {
-            setTheme(androidx.appcompat.R.style.Theme_AppCompat_NoActionBar);
+            setTheme(com.termux.R.style.Theme_Lemux);
             super.onCreate(b);
-            FrameLayout root = new FrameLayout(this);
-            FrameLayout term = new FrameLayout(this);
-            root.addView(term);
-            setContentView(root);
-            installChat(term);
         }
-        @Override protected void ensureBootstrap(Runnable done) { done.run(); }
-        @Override protected void startBackgroundService() {}
-        @Override protected String terminalTitle() { return "Terminal"; }
-        @Override protected String terminalSubtitle() { return ""; }
-        @Override protected int terminalSessionCount() { return 0; }
-        @Override protected int terminalCurrentSession() { return -1; }
-        @Override protected String terminalSessionLabel(int i) { return ""; }
-        @Override protected String terminalSessionDetail(int i) { return ""; }
-        @Override protected void switchTerminalSession(int i) {}
-        @Override protected void closeTerminalSession(int i) {}
-        @Override protected void renameTerminalSession(int i, String name) {}
-        @Override protected int terminalFontDp() { return 9; }
-        @Override protected void stepTerminalFont(boolean larger) {}
-        @Override protected boolean terminalKeepScreenOn() { return false; }
-        @Override protected void setTerminalKeepScreenOn(boolean on) {}
-        @Override protected boolean terminalExtraKeysShown() { return true; }
-        @Override protected void setTerminalExtraKeysShown(boolean shown) {}
-        @Override protected void newTerminalSession() {}
-        @Override protected void runInTerminal(String command) {}
-        @Override protected void onTerminalTabShown(boolean shown) {}
+        @Override protected void connectService() {}
     }
 
     private final java.util.List<ServerSocket> mServers = new java.util.ArrayList<>();
@@ -189,12 +164,59 @@ public class LemuxSmokeTest {
         shadowOf(Looper.getMainLooper()).idle();
     }
 
+    /** No Hermes and nothing to install it from: setup says so in words and offers a retry. */
     @Test
-    public void notInstalledShowsInstall() {
+    public void setupProblemIsExplained() {
         Assert.assertTrue(new File(Lemux.hermesBin()).delete());
         ActivityController<TestActivity> c = Robolectric.buildActivity(TestActivity.class).setup();
-        idle(300);
-        Assert.assertTrue(c.get().top() instanceof WelcomeScreen);
+        TestActivity a = c.get();
+        Assert.assertTrue(a.top() instanceof WelcomeScreen);
+        long end = System.currentTimeMillis() + 10_000;
+        while (Setup.step() != Setup.Step.FAILED && System.currentTimeMillis() < end) idle(100);
+        idle(200);
+        Assert.assertEquals(Setup.log(), Setup.Step.FAILED, Setup.step());
+        Assert.assertNotNull(find(a.getWindow().getDecorView(), "Try again"));
+        Assert.assertNotNull(find(a.getWindow().getDecorView(), Setup.problem()));
+        c.pause().stop().destroy();
+    }
+
+    /** A phone that is short on storage hears how much to clear before anything is unpacked. */
+    @Test
+    public void shortStorageSaysHowMuch() {
+        Assert.assertNull(Setup.roomAdvice(0, 0));
+        Assert.assertNull(Setup.roomAdvice(1_700_000_000L, 1_700_000_000L));
+        String s = Setup.roomAdvice(1_700_000_000L, 600_000_000L);
+        Assert.assertTrue(s, s.contains("takes 1.7 GB") && s.contains("has 0.6 GB free") && s.contains("at least 1.1 GB"));
+        s = Setup.roomAdvice(1_700_000_000L, 1_699_000_000L);
+        Assert.assertTrue(s, s.contains("at least 0.1 GB"));
+    }
+
+    /** Text from Android's share sheet lands in the main chat's box, unsent. */
+    @Test
+    public void sharedTextLandsInComposer() throws Exception {
+        signedIn();
+        android.content.Intent i = new android.content.Intent(android.content.Intent.ACTION_SEND)
+            .setType("text/plain").putExtra(android.content.Intent.EXTRA_TEXT, "look at this");
+        ActivityController<TestActivity> c = Robolectric.buildActivity(TestActivity.class, i).setup();
+        idle(1000);
+        TestActivity a = c.get();
+        Assert.assertTrue("top is " + a.top(), a.top() instanceof ChatScreen);
+        Assert.assertEquals("look at this", editText(a.top().composer().mView).getText().toString().trim());
+        c.pause().stop().destroy();
+    }
+
+    /** The long-press Terminal shortcut opens the terminal over the chat; back returns to it. */
+    @Test
+    public void terminalShortcutSitsOverHome() throws Exception {
+        signedIn();
+        ActivityController<TestActivity> c = Robolectric.buildActivity(TestActivity.class,
+            new android.content.Intent("com.termux.app.TERMINAL")).setup();
+        idle(1000);
+        TestActivity a = c.get();
+        Assert.assertTrue("top is " + a.top(), a.onTerminal());
+        a.onBackPressed();
+        idle(200);
+        Assert.assertTrue("top is " + a.top(), a.top() instanceof ChatScreen);
         c.pause().stop().destroy();
     }
 
