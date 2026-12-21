@@ -26,7 +26,7 @@ Where the work lives: `main` (now the GitHub default branch; the three older mer
 - **Updates reach the Linux side** (`Prefix`).
 - **Drawer** (`ChatDrawer`): every agent with its chats nested, search, swipe.
 - **Thinking**: a level beside the model name, per chat (`Reasoning`); what the model thought in each turn's work row, with an "Always show thinking" switch.
-- **Smaller**: the Linux side takes 210 MB instead of 478 MB, and Android no longer keeps a second 151 MB copy of it.
+- **Smaller**, measured on the arm64 build: the app file is 282 MB instead of 352 MB, the Linux side unpacks to 214 MB instead of 478 MB, and Android no longer keeps a second 151 MB copy of it. A new install ends up about 0.5 GB smaller. An update saves about 0.2 GB: packages already installed stay.
 - Share text, pictures and files into the main chat from other apps; a Terminal shortcut on the icon's long-press menu.
 
 ## Known problems and traps

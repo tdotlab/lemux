@@ -28,8 +28,11 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/cache@v4 # Maven Central turns runners away when they ask for everything each time
         with:
-          path: ~/.gradle/caches/modules-2
-          key: gradle-8629e63
+          path: |
+            ~/.gradle/caches/modules-2
+            ~/.m2/repository
+          key: tests-8629e63
+          restore-keys: gradle-8629e63
       - name: Tools
         run: bash checks/tools.sh
       - name: Lint and tests
