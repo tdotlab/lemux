@@ -6,7 +6,7 @@ State as of 2026-12-21. Rewrite this file in place when it changes; Git keeps th
 
 | Thing | Version | State |
 |---|---|---|
-| **Lemux** 0.6.0 (`com.lmxlab`) | branch `claude/lemux-one-app-hrv4ui`, unreleased | One app instead of Termux with a chat on top. Lint, 22 JVM tests and the emulator walk ([TESTING.md](TESTING.md)). **Never on a phone, and never with the real Hermes.** |
+| **Lemux** 0.6.0 (`com.lmxlab`) | tag `lemux-0.6.0`, prerelease | One app instead of Termux with a chat on top. Lint, 22 JVM tests and the emulator walk ([TESTING.md](TESTING.md)). **Never on a phone, and never with the real Hermes.** |
 | Lemux 0.5.1 | tag `lemux-0.5.1` | Runs on the maintainer's phone (2026-12-21). Fixed the fresh-install `ENOENT` of 0.5.0 |
 | Lemux 0.5.0 | tag `lemux-0.5.0` | Failed on fresh install (`error=2, No such file or directory` launching bash in missing `$HOME` because eager `Terminal 1` creation was removed). Fixed in 0.5.1 |
 | Lemux 0.4.0 | tag `lemux-0.4.0` | Tested on a real arm64 phone (2026-12-20): chat rendering, drawer, dictation, voice turn, and look all improved markedly. Found secondary-profile `API_SERVER_KEY` 401 bug, terminal session multiplication, awkward provider-first model switching, camera `FileProvider` path error, duplicate model entries, and UX gap between main chat/side chats and cron/artifacts. Superseded by 0.5.0 |
@@ -40,6 +40,5 @@ See [GOTCHAS.md](GOTCHAS.md). The ones that matter most right now:
 
 ## Next actions, in order
 
-1. The maintainer's yes to publish 0.6.0 as a prerelease (merge, then dispatch `apk.yml`).
-2. On the phone, updating over 0.5.1: agents, chats and keys still there; a real turn with thinking and a level; `pkg install`; a program left running with the app swiped away overnight; the terminal's keyboard and selection.
-3. Then trim repeated menus, and move the gateway log, port and restart to an Advanced page.
+1. On the phone, updating 0.6.0 over 0.5.1: agents, chats and keys still there; a real turn with thinking and a level; `pkg install`; a program left running with the app swiped away overnight; the terminal's keyboard and selection.
+2. Then trim repeated menus, and move the gateway log, port and restart to an Advanced page.
