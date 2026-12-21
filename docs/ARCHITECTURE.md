@@ -85,7 +85,7 @@ The bootstrap zip is Tenrex's `ci-bootstrap-f1cec3c` (built in the public repo
 target package, `apk/fix-bootstrap.py` drops the packages in `DROP_PACKAGES` and fills two empty
 variables (see [GOTCHAS.md](GOTCHAS.md)), and `apk/add-prefix.py` merges `prefix/` into it.
 For Lemux the list also holds the build tools and desktop libraries nothing in it uses (perl,
-doxygen, X11, Tk, ...), which takes it from 478 MB unpacked to 210 MB.
+doxygen, X11, Tk, ...), which takes it from 478 MB unpacked to 214 MB.
 
 The bootstrap is unpacked once, on a first install. `Prefix` carries later fixes to phones that
 already have Lemux: `prefix/` also ships as `assets/prefix.zip` and is laid down again after every
@@ -146,7 +146,7 @@ reads, and every provider row opens a native flow (`ModelSetup.choose`).
 
 ## Data on the phone
 
-- `$PREFIX` = `/data/data/com.lmxlab/files/usr` (bootstrap 210 MB + `hermes-agent` 870 MB).
+- `$PREFIX` = `/data/data/com.lmxlab/files/usr` (bootstrap 214 MB + `hermes-agent` 870 MB).
 - `~/.hermes/` = default Hermes profile: `.env` (provider keys plus `API_SERVER_*`), `config.yaml`, sessions,
   `SOUL.md`, `MEMORY.md`, `USER.md`. Other agents: `~/.hermes/profiles/<name>/`.
 - `API_SERVER_KEY` is random, kept if already 32+ characters. The API listens on loopback only.
