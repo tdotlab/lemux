@@ -82,7 +82,7 @@ jobs:
       - name: Pictures
         if: always()
         run: |
-          grep -a 'chat/stream\|api/model/set' calls.log | cut -c1-300 || true
-          adb logcat -d 2>/dev/null | grep -i ' E .*lemux\|AndroidRuntime' | tail -40 || true
+          grep -av 'GET .*limit=\|GET /health' calls.log | cut -c1-300 | head -60 || true
+          adb logcat -d 2>/dev/null | grep -i ' [EW] .*\(lemux\|lmxlab\|AndroidRuntime\)' | cut -c1-300 | tail -60 || true
           pip install -q --break-system-packages pillow
           python3 checks/shots.py pack shots

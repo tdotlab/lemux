@@ -41,6 +41,7 @@ def allow():
 
 
 def sign_in():
+    print("from the app:", app("usr/bin/curl -sS -m 5 http://127.0.0.1:8653/api/status"))
     tap("ChatGPT subscription", 30)
     expect("ABCD-1234", 20)
     shot("04-sign-in")

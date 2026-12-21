@@ -127,8 +127,10 @@ final class Setup {
     /** What to tell someone who has {@code have} bytes free and needs {@code need}, or null if it fits. */
     static String roomAdvice(long need, long have) {
         if (need <= 0 || have >= need) return null;
-        return "Setting up takes " + gb(need) + " and this phone has " + gb(have) + " free. Clear at least "
-            + gb(Math.max(need - have, 100_000_000L)) + ", then try again.";
+        // Rounded against us, so the two never read the same.
+        long tenth = 100_000_000L, up = (need + tenth - 1) / tenth * tenth, down = have / tenth * tenth;
+        return "Setting up takes " + gb(up) + " and this phone has " + gb(down) + " free. Clear at least "
+            + gb(up - down) + ", then try again.";
     }
 
     private static void checkRoom(Context ctx) throws Stop {

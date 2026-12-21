@@ -541,6 +541,7 @@ final class ChatScreen extends Screen implements Runs.Listener, Composer.Host, G
 
     @Override
     void onDestroy() {
+        if (mDrawer != null && mDrawer.isShowing()) mDrawer.dismiss();
         if (mVisible) onHide();
     }
 

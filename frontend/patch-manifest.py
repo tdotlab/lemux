@@ -48,7 +48,8 @@ swap('        android:banner="@drawable/banner"\n', "")
 # Other apps can no longer ask for this one; termux-open's file provider still checks it.
 swap('android:protectionLevel="dangerous"', 'android:protectionLevel="signature"')
 
-swap('android:theme="@style/Theme.TermuxApp.DayNight.DarkActionBar"', 'android:theme="@style/Theme.Lemux"')
+swap('android:theme="@style/Theme.TermuxApp.DayNight.DarkActionBar"',
+     'android:theme="@style/Theme.Lemux"\n        android:networkSecurityConfig="@xml/lemux_network"')
 swap('android:theme="@style/Theme.TermuxActivity.DayNight.NoActionBar"', 'android:theme="@style/Theme.Lemux"')
 
 # Dictation.
