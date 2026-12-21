@@ -83,6 +83,6 @@ jobs:
         if: always()
         run: |
           grep -av 'GET .*limit=\|GET /health' calls.log | cut -c1-300 | head -60 || true
-          adb logcat -d 2>/dev/null | grep -i ' [EW] .*\(lemux\|lmxlab\|AndroidRuntime\)' | cut -c1-300 | tail -60 || true
+          adb logcat -d 2>/dev/null | grep -i ' E .*\(lemux\|lmxlab\|AndroidRuntime\)' | cut -c1-300 | tail -40 || true
           pip install -q --break-system-packages pillow
           python3 checks/shots.py pack shots

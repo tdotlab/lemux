@@ -53,6 +53,17 @@ final class Ui {
         }
     }
 
+    /** Lets a dialog's window run under the status and navigation bars, so its background reaches the
+     *  screen's edges. Its content gets the bars, and the keyboard, as window insets to pad by. */
+    static void underBars(android.view.Window w) {
+        w.addFlags(android.view.WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
+            | android.view.WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS);
+        w.setStatusBarColor(0);
+        w.setNavigationBarColor(0);
+        w.getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LAYOUT_STABLE
+            | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION);
+    }
+
     static int dp(Context c, float v) {
         return Math.round(TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, v, c.getResources().getDisplayMetrics()));
     }
@@ -176,7 +187,7 @@ final class Ui {
         long s = ms / 1000;
         if (s < 1) return String.format(java.util.Locale.US, "%.1f sec", ms / 1000.0);
         if (s < 60) return s + " sec";
-        return (s / 60) + " min " + (s % 60) + " sec";
+        return (s / 60) + " min" + (s % 60 == 0 ? "" : " " + (s % 60) + " sec");
     }
 
     /** "now", "4m", "2h", "Tue", "Dec 3": the list's quiet timestamps. */

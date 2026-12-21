@@ -38,6 +38,7 @@ final class Sheets {
             w.setGravity(Gravity.BOTTOM);
             w.setDimAmount(0.55f);
             w.setWindowAnimations(android.R.style.Animation_InputMethod);
+            Ui.underBars(w);
             w.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
         }
         return d;
@@ -127,7 +128,7 @@ final class Sheets {
         s.setChecked(on);
         int[][] states = {{android.R.attr.state_checked}, {}};
         s.setThumbTintList(new ColorStateList(states, new int[]{Ui.ON_ACCENT, Ui.MUTED}));
-        s.setTrackTintList(new ColorStateList(states, new int[]{Ui.GREEN, Ui.SURFACE2}));
+        s.setTrackTintList(new ColorStateList(states, new int[]{Ui.GREEN, Ui.MUTED}));
         s.setOnCheckedChangeListener((b, checked) -> t.set(checked));
         row.addView(s);
         row.setBackground(Ui.press(ctx));

@@ -218,6 +218,7 @@ final class TerminalScreen extends Screen {
             ((Button) k).setTypeface(Ui.MEDIUM);
             ((Button) k).setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
             ((Button) k).setLetterSpacing(0f);
+            if ("\u21B9".contentEquals(((Button) k).getText())) ((Button) k).setText("TAB"); // too small to read as an arrow
         }
         mKeysBar.addView(mKeys, new LinearLayout.LayoutParams(MATCH, row * info.getMatrix().length));
     }

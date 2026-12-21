@@ -3,7 +3,8 @@
 # arm64 bootstrap, renamed, with prefix/ added (the retarget hook, Nous's Hermes apt source,
 # get-hermes and its first-login prompt). Pushes to main build Lemux and keep the APK as a workflow
 # artifact when storage allows; manual runs build the chosen env file and publish a prerelease.
-# Other branches get the quicker checks.yml instead.
+# Other branches get the quicker checks.yml instead; a commit there with [apk] in its message also
+# builds the real APK, to see that it builds and what it weighs, and keeps nothing.
 name: APK
 on:
   workflow_dispatch:
@@ -12,7 +13,7 @@ on:
         description: Inputs file (apk/lemux.env for Lemux, apk/apk.env for Hermit)
         default: apk/lemux.env
   push:
-    branches: [main]
+    branches: [main, 'claude/**']
     paths:
       - apk/**
       - prefix/**
@@ -21,6 +22,7 @@ on:
 
 jobs:
   apk:
+    if: github.event_name == 'workflow_dispatch' || github.ref == 'refs/heads/main' || contains(github.event.head_commit.message, '[apk]')
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     permissions:
@@ -109,6 +111,7 @@ jobs:
 
       # The account's artifact storage can fill up; the prerelease below doesn't use it.
       - uses: actions/upload-artifact@v4
+        if: github.event_name == 'workflow_dispatch' || github.ref == 'refs/heads/main'
         continue-on-error: true
         with:
           name: ${{ env.PKG }}-arm64

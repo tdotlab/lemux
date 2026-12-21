@@ -135,6 +135,7 @@ final class ChatDrawer extends Dialog implements Runs.Listener {
             w.setGravity(Gravity.START);
             w.setDimAmount(0.58f);
             w.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
+            Ui.underBars(w);
         }
         setOnDismissListener(d -> Runs.unlistenAll(this));
         Runs.listenAll(this);
@@ -418,6 +419,7 @@ final class ChatDrawer extends Dialog implements Runs.Listener {
         t.addView(Screen.icon(a, icon, Ui.TEXT2, 19));
         TextView l = Ui.text(a, 11.5f, Ui.MUTED, label);
         l.setSingleLine(true);
+        l.setGravity(Gravity.CENTER);
         t.addView(l);
         Ui.margins(l, 0, dp(6), 0, 0);
         t.setOnClickListener(v -> go(open));

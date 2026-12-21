@@ -107,6 +107,9 @@ def fresh(apk):
     check("99-get-hermes" not in app("ls usr/etc/profile.d"), "the old first-login prompt is gone")
     sign_in()
 
+    # The real `hermes serve` writes this; ours can't reach the emulator's files.
+    app("printf 'model:\\n  default: gpt-6.1-terra\\n  provider: openai-codex\\n' > home/.hermes/config.yaml")
+
     print("\n== home")
     expect("Is the backup script still running?", 30)
     time.sleep(1)

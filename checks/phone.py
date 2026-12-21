@@ -41,6 +41,15 @@ def nodes():
         for n in root.iter("node"):
             b = list(map(int, re.findall(r"\d+", n.get("bounds"))))
             out.append((n.get("text") or "", n.get("content-desc") or "", b, n))
+        # The emulator's own launcher sometimes stalls while it starts; that is not ours to fail on.
+        stalled = [t for t, _, _, _ in out if "isn't responding" in t]
+        if stalled and "Lemux" not in stalled[0]:
+            for t, _, b, _ in out:
+                if t == "Close app":
+                    sh("input tap %d %d" % ((b[0] + b[2]) // 2, (b[1] + b[3]) // 2))
+            time.sleep(2)
+            launch()
+            continue
         return out
     return []
 
