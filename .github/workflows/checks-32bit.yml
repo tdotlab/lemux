@@ -1,0 +1,54 @@
+# Lemux for 32-bit ARM phones with a stand-in for Hermes (checks/build-32bit.sh), walked through on
+# Android 11, whose emulator image runs ARM programs on an Intel machine. Publishes and keeps nothing.
+name: Checks, 32-bit
+on:
+  push:
+    branches: ['claude/project-thread-d67fbf']
+    paths:
+      - apk/**
+      - prefix/**
+      - frontend/**
+      - checks/**
+      - .github/workflows/checks-32bit.yml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: checks-32bit-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  arm:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache@v4
+        with:
+          path: ~/.gradle/caches/modules-2
+          key: gradle-8629e63
+      - name: Tools
+        run: bash checks/tools.sh
+      - name: Build
+        run: |
+          bash checks/build-32bit.sh arm.apk
+          unzip -l arm.apk | grep -E ' (lib/|assets/.*(zip|deb|properties))'
+          echo "not 32-bit ARM:"; mkdir -p x && unzip -qo arm.apk 'lib/*' -d x && find x/lib -name '*.so' -exec file {} + | grep -v 'ELF 32-bit LSB.*ARM' || echo none
+      - name: Emulator
+        run: bash checks/emulator.sh 30
+      - name: Like the spare phone
+        run: |
+          adb root; sleep 4; adb wait-for-device
+          adb shell 'getprop ro.product.cpu.abilist; getprop ro.dalvik.vm.native.bridge; getprop ro.enable.native.bridge.exec; ls /proc/sys/fs/binfmt_misc; cat /proc/sys/fs/binfmt_misc/arm*'
+          adb shell 'wm size 720x1560; wm density 280'
+      - name: Walk
+        run: ON_PHONE=1 SLOW=4 SHOTS=shots timeout 2400 python3 -u checks/walk.py fresh arm.apk
+      - name: Pictures
+        if: always()
+        run: |
+          adb shell 'dumpsys package com.lmxlab | grep -i cpuabi'
+          adb shell "run-as com.lmxlab sh -c 'cd files; cat home/hermes-calls.log; tail -20 home/.hermes/practice-gateway.log; uname -m; du -sm usr'" || true
+          adb logcat -d 2>/dev/null | grep -iE ' [EF] .*(lemux|lmxlab|AndroidRuntime|linker|ndk_translation)' | cut -c1-300 | tail -60 || true
+          pip install -q --break-system-packages pillow
+          python3 checks/shots.py pack shots

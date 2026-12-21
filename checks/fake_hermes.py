@@ -1,19 +1,25 @@
 #!/usr/bin/env python3
 """Stands in for Hermes on an emulator, so the app can be walked through without a model or a key.
 
-    fake_hermes.py CALLS.log
+    fake_hermes.py CALLS.log          beside the emulator, both ports
+    fake_hermes.py --phone PORT       on the phone itself (hermes-on-phone.sh starts it)
 
 Answers the slice of Hermes's API server (8652) and of `hermes serve` (8653) that Lemux uses, with
-made-up chats. `adb reverse` puts both ports on the emulator. Every call is logged as one line.
+made-up chats. Beside an emulator, `adb reverse` puts both ports on it and every call is logged as one
+line. On a phone nothing is logged, because a person may type a real key, and picking a model is
+written to config.yaml as Hermes would.
 """
 import json
+import os
+import re
 import sys
 import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import unquote, urlparse
 
-LOG = open(sys.argv[1], "a", buffering=1)
+PHONE = sys.argv[1] == "--phone"
+LOG = open(os.devnull if PHONE else sys.argv[1], "a", buffering=1)
 NOW = time.time()
 LOCK = threading.Lock()
 
@@ -54,6 +60,17 @@ def find(profile, id):
     return next((c for c in CHATS.setdefault(profile, []) if c["id"] == id), None)
 
 
+def remember(data):
+    home = os.environ["HERMES_HOME"]
+    if data.get("profile"):
+        home = os.path.join(home, "profiles", os.path.basename(data["profile"]))
+    path = os.path.join(home, "config.yaml")
+    old = open(path).read() if os.path.exists(path) else ""
+    rest = re.sub(r"(?m)^model:.*\n(?:[ \t]+.*\n?)*", "", old)
+    with open(path, "w") as f:
+        f.write("model:\n  default: %s\n  provider: %s\n" % (json.dumps(data.get("model")), json.dumps(data.get("provider"))) + rest)
+
+
 class Handler(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
 
@@ -86,7 +103,7 @@ class Handler(BaseHTTPRequestHandler):
         data = json.loads(raw) if raw[:1] == b"{" else {}
         path = urlparse(self.path).path
         if port == 8653:
-            return self.answer(self.serve_api(path))
+            return self.answer(self.serve_api(path, data))
         profile = "default"
         if path.startswith("/p/"):
             _, _, profile, rest = path.split("/", 3)
@@ -95,13 +112,15 @@ class Handler(BaseHTTPRequestHandler):
 
     do_GET = do_POST = do_PUT = do_PATCH = do_DELETE = handle_any
 
-    def serve_api(self, path):
+    def serve_api(self, path, data):
         if path.endswith("/start"):
             return {"session_id": "s1", "flow": "device_code", "user_code": "ABCD-1234",
                     "verification_url": "https://auth.example/device", "expires_in": 900, "poll_interval": 1}
         if "/poll/" in path:
             time.sleep(6)
             return {"session_id": "s1", "status": "approved", "account_email": "someone@example.com"}
+        if path == "/api/model/set" and PHONE:
+            remember(data)
         if path == "/api/model/recommended-default":
             return {"model": "gpt-6.1-terra"}
         if path == "/api/model/options":
@@ -164,7 +183,7 @@ class Handler(BaseHTTPRequestHandler):
         send("tool.started", tool_name="terminal", preview="ls -la ~")
         time.sleep(5)
         send("tool.completed", tool_name="terminal", preview="notes  storage  backup.sh")
-        reply = "Your home folder has **notes**, **storage** and `backup.sh`. Nothing else is taking up room."
+        reply = ("This is a practice Hermes, so every answer is this one. " if PHONE else "") + "Your home folder has **notes**, **storage** and `backup.sh`. Nothing else is taking up room."
         for w in reply.split(" "):
             send("assistant.delta", delta=w + " ")
             time.sleep(0.12)
@@ -178,7 +197,7 @@ class Handler(BaseHTTPRequestHandler):
         self.close_connection = True
 
 
-for port in (8652, 8653):
+for port in [int(sys.argv[2])] if PHONE else (8652, 8653):
     s = ThreadingHTTPServer(("127.0.0.1", port), Handler)
-    threading.Thread(target=s.serve_forever, daemon=port != 8653).start()
+    threading.Thread(target=s.serve_forever, daemon=not PHONE and port != 8653).start()
 print("fake Hermes is up", flush=True)

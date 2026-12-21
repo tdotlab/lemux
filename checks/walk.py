@@ -4,14 +4,18 @@
     walk.py fresh LEMUX.apk            a first install, through everything
     walk.py update OLD.apk LEMUX.apk   the old version set up and used, then updated in place
 
-Needs one emulator on adb with fake_hermes.py running next to it (checks.yml does both).
+Needs one emulator on adb with fake_hermes.py running next to it (checks.yml does both). With
+ON_PHONE=1 the app's own stand-in answers instead (checks-32bit.yml).
 """
+import os
 import re
 import sys
 import time
 
 from phone import PKG, adb, app, check, done, expect, key, launch, nodes, seen, sh, shot, tap, type_text, words
 
+ON_PHONE = os.environ.get("ON_PHONE") == "1"
+SLOW = int(os.environ.get("SLOW", "1"))  # stretches the waits that depend on the phone's speed
 TERMUX = re.compile("termux", re.I)
 
 
@@ -24,7 +28,7 @@ def prepare():
     adb("root")
     time.sleep(4)  # adbd restarts, and drops whatever was forwarded before
     adb("wait-for-device")
-    for port in (8652, 8653):
+    for port in () if ON_PHONE else (8652, 8653):
         adb("reverse", "tcp:%d" % port, "tcp:%d" % port, check=True)
     print(adb("reverse", "--list"))
     for s in ("window_animation_scale", "transition_animation_scale", "animator_duration_scale"):
@@ -42,11 +46,12 @@ def allow():
 
 
 def sign_in():
-    print("from the app:", app("usr/bin/curl -sS -m 5 http://127.0.0.1:8653/api/status"))
+    if not ON_PHONE:
+        print("from the app:", app("usr/bin/curl -sS -m 5 http://127.0.0.1:8653/api/status"))
     tap("ChatGPT subscription", 30)
-    expect("ABCD-1234", 20)
+    expect("ABCD-1234", 20 * SLOW)
     shot("04-sign-in")
-    expect("Pick a model", 30)
+    expect("Pick a model", 30 * SLOW)
     tap("gpt-6.1-terra")
 
 
@@ -99,7 +104,7 @@ def fresh(apk):
     time.sleep(2)
     shot("02-setting-up")
     no_termux("setup")
-    expect("ChatGPT subscription", 240)
+    expect("ChatGPT subscription", 240 * SLOW)
     print("setup took %d s here" % (time.time() - began))
     shot("03-provider")
     no_termux("the provider page")
@@ -108,10 +113,11 @@ def fresh(apk):
     sign_in()
 
     # The real `hermes serve` writes this; ours can't reach the emulator's files.
-    app("printf 'model:\\n  default: gpt-6.1-terra\\n  provider: openai-codex\\n' > home/.hermes/config.yaml")
+    if not ON_PHONE:
+        app("printf 'model:\\n  default: gpt-6.1-terra\\n  provider: openai-codex\\n' > home/.hermes/config.yaml")
 
     print("\n== home")
-    expect("Is the backup script still running?", 30)
+    expect("Is the backup script still running?", 30 * SLOW)
     time.sleep(1)
     shot("05-home")
     no_termux("home")
