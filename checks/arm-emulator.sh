@@ -26,7 +26,7 @@ chmod 755 /data/local/tmp/arm-front
 cd /proc/sys/fs/binfmt_misc
 for t in exe:02 dyn:03; do
     echo -1 > arm_${t%:*}
-    echo ":arm_${t%:*}:M::\\x7fELF\\x01\\x01\\x01\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x${t#*:}\\x00\\x28\\x00::/data/local/tmp/arm-front:P" > register
+    printf '%s' ':arm_'"${t%:*}"':M::\x7fELF\x01\x01\x01\x00\x00\x00\x00\x00\x00\x00\x00\x00\x'"${t#*:}"'\x00\x28\x00::/data/local/tmp/arm-front:P' > register
     cat arm_${t%:*}
 done
 wm size 720x1560
