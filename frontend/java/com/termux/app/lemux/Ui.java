@@ -58,6 +58,12 @@ final class Ui {
     static void underBars(android.view.Window w) {
         w.addFlags(android.view.WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
             | android.view.WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS);
+        if (android.os.Build.VERSION.SDK_INT >= 28) {
+            // Or a phone with a camera hole keeps the window below it.
+            android.view.WindowManager.LayoutParams lp = w.getAttributes();
+            lp.layoutInDisplayCutoutMode = android.view.WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
+            w.setAttributes(lp);
+        }
         w.setStatusBarColor(0);
         w.setNavigationBarColor(0);
         w.getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LAYOUT_STABLE

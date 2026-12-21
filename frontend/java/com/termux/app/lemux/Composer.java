@@ -132,7 +132,11 @@ final class Composer {
         mInput.setHint(canSteer ? "Steer this turn…" : mHost.hint());
         if (mModelText != null) {
             String label = mHost.modelLabel();
-            mModelText.setText(label == null || label.isEmpty() ? "Model" : label);
+            if (label == null || label.isEmpty()) label = "Model";
+            if (!label.contentEquals(mModelText.getText())) {
+                mModelText.setText(label);
+                mModelText.requestLayout(); // a weighted text doesn't ask for its new width itself
+            }
         }
         if (mLevelPill != null) {
             Reasoning.Level l = mHost.level();
