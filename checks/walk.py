@@ -271,7 +271,8 @@ def update(old, new):
     b = seen(re.compile("^(Set up|Install|Get started|Install Hermes).*"), 40)
     shot("u1-old-first-launch")
     print(" | ".join(words())[:400])
-    if b:
+    # 0.5 sets itself up; its button may be gone by now, with the sign-in page under it.
+    if b and not seen("ChatGPT subscription", 3):
         tap(b)
     expect("ChatGPT subscription", 240)
     # 0.5 can't reach the stand-in here (Android blocks plain http for it), so sign it in by hand.
