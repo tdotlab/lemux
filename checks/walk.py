@@ -111,6 +111,8 @@ def fresh(apk):
         print("%4d s " % (time.time() - began), now[:400], flush=True)
         if "Try again" in now:
             print(app("cat usr/var/log/lemux-setup.log; ls -l usr/bin/bash; usr/bin/bash --version; ldconfig 2>&1"))
+            tap("Show details", 3)
+            print(" | ".join(words())[:3000])
             shot("02b-setup-failed")
             break
         time.sleep(15)

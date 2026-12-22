@@ -59,6 +59,16 @@ wm density 280
 SH2
 adb push "$tmp/register.sh" /data/local/tmp/register.sh >/dev/null
 adb shell sh /data/local/tmp/register.sh
+# Android leaves its system call filter off apps if SELinux was permissive when it started them all, and
+# QEMU makes calls that filter stops. So: permissive (above), and the Android side started again.
+adb shell 'setprop sys.boot_completed 0; stop; start'
+for _ in $(seq 90); do
+    [ "$(adb shell getprop sys.boot_completed | tr -d '\r')" = 1 ] && break
+    sleep 2
+done
+sleep 10
+adb shell input keyevent 82
+adb shell getenforce
 # Fail here, not half way through setup, if a program can't start.
 [ "$(adb shell /data/local/tmp/arm-hello | tr -d '\r')" = "hello from the child" ]
 rm -rf "$tmp"
