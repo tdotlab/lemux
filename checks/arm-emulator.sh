@@ -16,6 +16,8 @@ cid=$(docker create --platform linux/arm/v7 "$IMAGE" 2>/dev/null)
 mkdir "$tmp/arm"
 docker cp -q "$cid:/data/data/com.termux/files/usr/opt/aosp" "$tmp/arm/system"
 docker rm "$cid" >/dev/null
+# The emulator has a file here that would send the linker to its own ARM libraries, newer than it.
+printf 'dir.any = /data/\ndir.any = /system/\n[any]\nnamespace.default.search.paths = /system/${LIB}\n' > "$tmp/arm/system/etc/ld.config.arm.txt"
 cat > "$tmp/front.c" <<'C'
 #include <stdlib.h>
 #include <unistd.h>
@@ -32,11 +34,19 @@ int main(int argc, char **argv) {
 }
 C
 "$ANDROID_HOME/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/bin/x86_64-linux-android24-clang" -static -O2 -o "$tmp/arm-front" "$tmp/front.c"
+cat > "$tmp/hello.c" <<'C'
+#include <stdio.h>
+#include <sys/wait.h>
+#include <unistd.h>
+int main(void) { if (fork() == 0) { puts("hello from the child"); return 0; } int s; wait(&s); return s != 0; }
+C
+"$ANDROID_HOME/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/bin/armv7a-linux-androideabi24-clang" -o "$tmp/arm-hello" "$tmp/hello.c"
+adb push "$tmp/arm-hello" /data/local/tmp/ >/dev/null
 adb push "$tmp/arm" "$tmp/arm-front" /usr/bin/qemu-arm-static /data/local/tmp/ | tail -1
 cat > "$tmp/register.sh" <<'SH2'
 setenforce 0
 cd /data/local/tmp
-chmod 755 arm-front qemu-arm-static
+chmod 755 arm-front arm-hello qemu-arm-static
 chmod -R a+rX arm
 cd /proc/sys/fs/binfmt_misc
 for t in exe:02 dyn:03; do
@@ -49,4 +59,6 @@ wm density 280
 SH2
 adb push "$tmp/register.sh" /data/local/tmp/register.sh >/dev/null
 adb shell sh /data/local/tmp/register.sh
+# Fail here, not half way through setup, if a program can't start.
+[ "$(adb shell /data/local/tmp/arm-hello | tr -d '\r')" = "hello from the child" ]
 rm -rf "$tmp"
