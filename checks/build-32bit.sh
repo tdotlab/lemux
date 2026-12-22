@@ -2,12 +2,13 @@
 # Builds Lemux for 32-bit ARM phones, for trying the screens on one: our own 32-bit packages, trimmed
 # like the arm64 ones, and a stand-in for Hermes that answers on the phone itself. Not a release:
 # there is no 32-bit Hermes to put in it (docs/DECISIONS.md).
-#   build-32bit.sh OUT.apk
+#   build-32bit.sh OUT.apk        with ABI=x86, the app's own native code is Intel and the rest stays ARM:
+#                                 for the terminal, which ARM native code can't open on the emulator
 set -euo pipefail
 out=$(realpath -m "$1")
 SRC=$(cd "$(dirname "$0")/.." && pwd)
 set -a; . "$SRC/apk/lemux.env"; set +a
-export WORK=${WORK:-$PWD/work} ARCH=arm ABI=armeabi-v7a
+export WORK=${WORK:-$PWD/work} ARCH=arm ABI=${ABI:-armeabi-v7a}
 mkdir -p "$WORK"
 cd "$WORK"
 export BOOTSTRAP=$PWD/bootstrap-arm.zip PREFIX_ZIP=$PWD/prefix.zip HERMES_DEB=$PWD/hermes-agent.deb
@@ -20,6 +21,6 @@ rm -f in.zip prefix.zip
 python3 "$SRC/apk/add-prefix.py" prefix.zip "$PKG" >/dev/null
 bash "$SRC/checks/fake-deb.sh" "$HERMES_DEB" "$PKG" phone
 RES=$SRC/$RES_DIR FRONT=$SRC/$FRONT_DIR bash "$SRC/apk/build-app.sh"
-cp termux-app/app/build/outputs/apk/debug/*armeabi-v7a.apk "$out"
+cp termux-app/app/build/outputs/apk/debug/*_"$ABI".apk "$out"
 ls -l "$out"
 sha256sum "$out"

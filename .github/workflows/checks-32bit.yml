@@ -19,9 +19,17 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  arm:
+  # arm is the app as a phone gets it. The emulator's translator can't let ARM native code start a
+  # program, which is how a terminal opens, so x86 is the same app with that one small library in Intel.
+  walk:
     runs-on: ubuntu-24.04
-    timeout-minutes: 90
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {code: arm, abi: armeabi-v7a, terminal: 0}
+          - {code: x86, abi: x86, terminal: 1}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/cache@v4
@@ -32,15 +40,14 @@ jobs:
         run: bash checks/tools.sh
       - name: Build
         run: |
-          bash checks/build-32bit.sh arm.apk
-          unzip -l arm.apk | grep -E ' (lib/|assets/.*(zip|deb|properties))'
-          echo "not 32-bit ARM:"; mkdir -p x && unzip -qo arm.apk 'lib/*' -d x && find x/lib -name '*.so' -exec file {} + | grep -v 'ELF 32-bit LSB.*ARM' || echo none
+          ABI=${{ matrix.abi }} bash checks/build-32bit.sh lemux.apk
+          unzip -l lemux.apk | grep -E ' (lib/|assets/.*(zip|deb|properties))'
       - name: Emulator
         run: bash checks/emulator.sh 30
       - name: ARM programs, small screen
         run: bash checks/arm-emulator.sh
       - name: Walk
-        run: ON_PHONE=1 SLOW=4 SHOTS=shots timeout 1200 python3 -u checks/walk.py fresh arm.apk
+        run: ON_PHONE=1 TERMINAL=${{ matrix.terminal }} SLOW=4 SHOTS=shots timeout 1200 python3 -u checks/walk.py fresh lemux.apk
       - name: Pictures
         if: always()
         run: |

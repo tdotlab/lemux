@@ -54,8 +54,6 @@ for t in exe:02 dyn:03; do
     printf '%s' ':arm_'"${t%:*}"':M::\x7fELF\x01\x01\x01\x00\x00\x00\x00\x00\x00\x00\x00\x00\x'"${t#*:}"'\x00\x28\x00::/data/local/tmp/arm-front:P' > register
     head -2 arm_${t%:*}
 done
-wm size 720x1560
-wm density 280
 SH2
 adb push "$tmp/register.sh" /data/local/tmp/register.sh >/dev/null
 adb shell sh /data/local/tmp/register.sh
@@ -69,6 +67,8 @@ done
 sleep 10
 adb shell input keyevent 82
 adb shell getenforce
+adb shell 'wm size 720x1560; sleep 2; wm density 280; sleep 2; wm size; wm density'
+sleep 5
 # Fail here, not half way through setup, if a program can't start.
 [ "$(adb shell /data/local/tmp/arm-hello | tr -d '\r')" = "hello from the child" ]
 rm -rf "$tmp"

@@ -66,6 +66,8 @@ final class Ui {
         }
         w.setStatusBarColor(0);
         w.setNavigationBarColor(0);
+        // Android 11 keeps the 16 dp the dialog theme's own background asked for after it is replaced.
+        w.getDecorView().setPadding(0, 0, 0, 0);
         w.getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LAYOUT_STABLE
             | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION);
     }

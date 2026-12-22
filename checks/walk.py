@@ -89,7 +89,7 @@ def fresh(apk):
 
     print("\n== a phone with no room")
     free = int(sh("stat -f -c '%a*%S' /data").split("*")[0]) * 4096
-    leave = 400_000_000
+    leave = 300_000_000 if ON_PHONE else 400_000_000  # its Linux side is smaller
     sh("fallocate -l %d /data/local/tmp/fill" % (free - leave), timeout=300)
     launch()
     allow()
@@ -178,6 +178,14 @@ def fresh(apk):
     time.sleep(0.8)
     expect("Terminal", why="a swipe opens the drawer")
 
+    if os.environ.get("TERMINAL") == "0":
+        key("BACK")
+    else:
+        terminal()
+    inside()
+
+
+def terminal():
     print("\n== the terminal")
     tap("Terminal")
     time.sleep(3)
@@ -231,6 +239,9 @@ def fresh(apk):
     time.sleep(1)
     key("BACK") if seen("Agents and chats", 3) is None else None
 
+
+def inside():
+    w, h = map(int, re.findall(r"\d+", sh("wm size"))[-2:])
     print("\n== sharing into it")
     sh("am start -a android.intent.action.SEND -t text/plain --es android.intent.extra.TEXT 'a_recipe_from_the_browser' -n %s/%s.app.TermuxActivity" % (PKG, PKG))
     expect(re.compile("a_recipe_from_the_browser"), 10)
@@ -265,6 +276,8 @@ def fresh(apk):
     print("\n== quit")
     key("HOME")
     shade()
+    if seen("Quit", 4) is None and seen("Expand", 1):  # Android 11 folds a quiet notification up
+        tap("Expand")
     if seen("Quit", 4) is None:
         shot("24-no-quit-button")
     tap("Quit")
