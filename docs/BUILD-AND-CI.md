@@ -8,7 +8,7 @@ This page is the how-to; why the pieces exist is in [ARCHITECTURE.md](ARCHITECTU
 1. Edit the code. Run the smoke test and lint if you can ([TESTING.md](TESTING.md)).
 2. Bump `LAB_VERSION` in `apk/lemux.env` (Lemux) or `apk/apk.env` (Hermit). Published APKs are never replaced; the workflow refuses a tag that exists.
 3. Push. On a branch, `checks.yml` lints, tests and walks through the app ([TESTING.md](TESTING.md)) and publishes nothing. On `main`, a push touching `apk/**`, `prefix/**`, `frontend/**` or the workflow builds Lemux and uploads the APK as workflow artifact `com.lmxlab-arm64` (`continue-on-error`, storage may be full).
-4. To publish, dispatch the workflow with input `env` (`apk/lemux.env` or `apk/apk.env`). It builds that env's APK and creates prerelease `<name>-<LAB_VERSION>` (e.g. `lemux-0.2.1`, `hermit-0.1.1`) with the APK and `SHA256SUMS`.
+4. To publish, dispatch the workflow with input `env` (`apk/lemux.env` or `apk/apk.env`). It builds that env's APK and creates prerelease `<name>-<LAB_VERSION>` (e.g. `lemux-0.2.1`, `hermit-0.1.1`) with the APK and `SHA256SUMS`. The page comes from `apk/notes/<name>-<LAB_VERSION>.md` when that file exists (the workflow fills in its `@...@` blanks: size, checksum, build link); without one it lists the build inputs and says "(untested)".
 
 Dispatch from a cloud session (the `gh release` and GraphQL paths are blocked there; REST works):
 

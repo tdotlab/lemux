@@ -7,7 +7,7 @@ built on [Termux](https://github.com/termux/termux-app). Package `com.lmxlab`, a
 
 ## Status
 
-**0.6.0** makes it one app: the main chat is home, the terminal is one of its pages, a drawer lists
+**0.6** makes it one app: the main chat is home, the terminal is one of its pages, a drawer lists
 every agent with its chats, and what a model thinks can be seen and set. Hermes ships inside the APK
 and installs offline on first launch. Providers, channels (Telegram, Discord, Slack, ...), skills and
 scheduled jobs are native screens. Full state and next steps: [docs/STATUS.md](docs/STATUS.md). How

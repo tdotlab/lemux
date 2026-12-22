@@ -127,10 +127,21 @@ jobs:
           if gh release view "$tag" >/dev/null 2>&1; then
             echo "::error::release $tag exists; APKs are never replaced, bump LAB_VERSION"; exit 1
           fi
-          hermes="not bundled (installed from Nous's apt repo on first run)"
-          [ -n "$HERMES_DEB_URL" ] && hermes="bundled: ${HERMES_DEB_URL##*/} (sha256 $HERMES_DEB_SHA256)"
-          printf '%s %s (%s), arm64. Built by the APK workflow, not tested on a phone.\n\nBootstrap: %s (renamed from %s)\nHermes: %s\nRun: %s\n\n```\n%s\n```\n' \
-            "$NAME" "$LAB_VERSION" "$PKG" "$BOOTSTRAP_TAG" "$BOOTSTRAP_PKG" "$hermes" \
-            "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" "$(cat SHA256SUMS)" > notes.md
-          gh release create "$tag" --prerelease --target "$GITHUB_SHA" --title "$NAME $LAB_VERSION (untested)" \
+          run="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+          if [ -f "apk/notes/$tag.md" ]; then
+            # A page written for people; the build fills in what only it knows.
+            title="$NAME $LAB_VERSION"
+            sed -e "s|@VERSION@|$LAB_VERSION|g; s|@TAG@|$tag|g; s|@APK@|$APK|g; s|@RUN@|$run|g" \
+              -e "s|@SIZE@|$(( ($(stat -c %s "$APK") + 500000) / 1000000 ))|g; s|@SHA256@|$(cut -d' ' -f1 SHA256SUMS)|g" \
+              -e "s|@HERMES@|${HERMES_DEB_URL##*/}|g; s|@HERMES_SHA256@|$HERMES_DEB_SHA256|g; s|@BOOTSTRAP@|$BOOTSTRAP_TAG|g" \
+              "apk/notes/$tag.md" > notes.md
+            if grep -nE '@[A-Z0-9_]+@' notes.md; then echo "::error::apk/notes/$tag.md has a blank nobody filled"; exit 1; fi
+          else
+            title="$NAME $LAB_VERSION (untested)"
+            hermes="not bundled (installed from Nous's apt repo on first run)"
+            [ -n "$HERMES_DEB_URL" ] && hermes="bundled: ${HERMES_DEB_URL##*/} (sha256 $HERMES_DEB_SHA256)"
+            printf '%s %s (%s), arm64. Built by the APK workflow, not tested on a phone.\n\nBootstrap: %s (renamed from %s)\nHermes: %s\nRun: %s\n\n```\n%s\n```\n' \
+              "$NAME" "$LAB_VERSION" "$PKG" "$BOOTSTRAP_TAG" "$BOOTSTRAP_PKG" "$hermes" "$run" "$(cat SHA256SUMS)" > notes.md
+          fi
+          gh release create "$tag" --prerelease --target "$GITHUB_SHA" --title "$title" \
             --notes-file notes.md "$APK" SHA256SUMS

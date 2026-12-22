@@ -6,7 +6,8 @@ State as of 2026-12-21. Rewrite this file in place when it changes; Git keeps th
 
 | Thing | Version | State |
 |---|---|---|
-| **Lemux** 0.6.0 (`com.lmxlab`) | tag `lemux-0.6.0`, prerelease | One app instead of Termux with a chat on top. Lint, 22 JVM tests and the emulator walk ([TESTING.md](TESTING.md)). **Never on a phone, and never with the real Hermes.** |
+| **Lemux** 0.6.1 (`com.lmxlab`) | tag `lemux-0.6.1`, prerelease | The 0.6.0 app with a new number, released for a page people can install from. |
+| **Lemux** 0.6.0 (`com.lmxlab`) | tag `lemux-0.6.0`, prerelease | One app instead of Termux with a chat on top. Lint, 22 JVM tests and the emulator walk ([TESTING.md](TESTING.md)). Runs on the maintainer's phone, signed in and chatting with the real Hermes (2026-12-21). |
 | Lemux 0.5.1 | tag `lemux-0.5.1` | Runs on the maintainer's phone (2026-12-21). Fixed the fresh-install `ENOENT` of 0.5.0 |
 | Lemux 0.5.0 | tag `lemux-0.5.0` | Failed on fresh install (`error=2, No such file or directory` launching bash in missing `$HOME` because eager `Terminal 1` creation was removed). Fixed in 0.5.1 |
 | Lemux 0.4.0 | tag `lemux-0.4.0` | Tested on a real arm64 phone (2026-12-20): chat rendering, drawer, dictation, voice turn, and look all improved markedly. Found secondary-profile `API_SERVER_KEY` 401 bug, terminal session multiplication, awkward provider-first model switching, camera `FileProvider` path error, duplicate model entries, and UX gap between main chat/side chats and cron/artifacts. Superseded by 0.5.0 |
