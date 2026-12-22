@@ -86,7 +86,17 @@ jobs:
           apk=$tag.apk
           bash checks/build-32bit.sh "$apk"
           sha256sum "$apk" > SHA256SUMS
-          printf 'For trying Lemux %s on a 32-bit ARM phone. There is no real Hermes in it: a stand-in answers every message the same way and sign-ins are pretend, so do not type a real key. 64-bit phones want the normal release.\n\nWalked through on an Android 11 emulator, not on a phone.\n\n```\n%s\n```\n' \
-            "$LAB_VERSION" "$(cat SHA256SUMS)" > notes.md
+          cat > notes.md <<END
+          A test for 32-bit ARM phones only. **There is a fake Hermes in it:** it gives every
+          message the same answer and its sign-ins are pretend, so don't type a real key or password.
+          Any newer, 64-bit phone wants the normal Lemux release instead.
+
+          Pick \`$apk\` below ($(($(stat -c %s "$apk") / 1000000)) MB). Setup wants about 400 MB free.
+          Checked on an Android 11 emulator, not on a real phone.
+
+          \`\`\`
+          $(cat SHA256SUMS)
+          \`\`\`
+          END
           gh release create "$tag" --prerelease --target "$GITHUB_SHA" --title "Lemux $LAB_VERSION, 32-bit screen test (no real Hermes)" \
             --notes-file notes.md "$apk" SHA256SUMS
