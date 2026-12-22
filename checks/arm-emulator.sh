@@ -7,6 +7,7 @@
 # libraries out of Termux's Docker image, by way of binfmt_misc and a small front program.
 set -euo pipefail
 IMAGE=mirror.gcr.io/termux/termux-docker@sha256:6bfeab1b2220579050fcca7e5b0d16c94fb87e6648b91228d3938376eebe586f
+sudo apt-get update -qq
 sudo apt-get install -y -qq qemu-user-static >/dev/null
 adb root; sleep 4; adb wait-for-device
 adb shell getprop ro.product.cpu.abilist
