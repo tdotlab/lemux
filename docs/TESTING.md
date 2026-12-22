@@ -16,6 +16,16 @@ What stands in: Termux's own x86_64 bootstrap for ours (arm64 only), a small `he
 whose `hermes` only logs (`fake-deb.sh`), and `fake_hermes.py` answering Hermes's two APIs. Pictures
 come out of the job log: `gh api repos/tdotlab/lemux/actions/jobs/ID/logs > log; checks/shots.py unpack log shots`.
 
+## The 32-bit screen test (`checks-32bit.yml`)
+
+There is no 32-bit Hermes, so no 32-bit release. `checks/build-32bit.sh` builds one to try the screens on
+such a phone: our own 32-bit packages, trimmed like the arm64 ones (83 MB app, 190 MB unpacked), and a
+stand-in Hermes that answers on the phone itself (`hermes-on-phone.sh` in front of `fake_hermes.py --phone`).
+The same walk runs on an Android 11 emulator with a 720x1560 screen. `arm-emulator.sh` has what it took to
+run ARM programs there: QEMU instead of the image's own translator, whose programs can't fork, and SELinux
+permissive before Android starts, so apps get no system call filter. ARM native code still can't open a
+terminal there, so a second build with only that library in Intel walks the terminal.
+
 ## JVM smoke tests (Robolectric)
 
 `frontend/test/java/com/termux/app/lemux/LemuxSmokeTest.java` drives `LemuxActivity` through
