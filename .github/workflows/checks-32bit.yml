@@ -40,11 +40,11 @@ jobs:
       - name: ARM programs, small screen
         run: bash checks/arm-emulator.sh
       - name: Walk
-        run: ON_PHONE=1 SLOW=4 SHOTS=shots timeout 1500 python3 -u checks/walk.py fresh arm.apk
+        run: ON_PHONE=1 SLOW=4 SHOTS=shots timeout 180 python3 -u checks/walk.py fresh arm.apk
       - name: Pictures
         if: always()
         run: |
-          adb shell cat /data/data/com.lmxlab/files/probe.txt | grep -v '^Sig\|^Cap\|Free Soft\|License\|WARRANTY'; adb shell 'logcat -d -b crash | head -70'
+          adb shell cat /data/data/com.lmxlab/files/probe.txt | grep -av '^Sig\|^Cap\|Free Soft\|License\|WARRANTY'; adb shell 'logcat -d -b crash | head -70'
           adb shell 'dumpsys package com.lmxlab | grep -i cpuabi'
           adb shell "run-as com.lmxlab sh -c 'cd files; cat home/hermes-calls.log; tail -20 home/.hermes/practice-gateway.log; uname -m; du -sm usr'" || true
           adb logcat -d 2>/dev/null | grep -iE ' [EF] .*(lemux|lmxlab|AndroidRuntime|linker|ndk_translation)' | cut -c1-300 | tail -60 || true

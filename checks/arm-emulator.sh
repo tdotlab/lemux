@@ -35,7 +35,7 @@ int main(int argc, char **argv) {
         for (char **e = environ; *e; e++) fprintf(o, "env %.200s\n", *e);
         for (int i = 0; i < argc; i++) fprintf(o, "arg %.200s\n", argv[i]);
         fflush(o);
-        for (int v = 0; v < 8; v++) {
+        for (int v = 0; v < 16; v++) {
             pid_t p = fork();
             if (!p) {
                 char *a[] = {RUN, BASH, "bash", "--version", 0};
@@ -47,7 +47,15 @@ int main(int argc, char **argv) {
                 if (v == 4) setrlimit(RLIMIT_STACK, &r);
                 if (v == 7) for (int i = 3; i < 1024; i++) if (i != fd) close(i);
                 if (v == 7) prctl(PR_SET_DUMPABLE, 1);
-                dup2(fd, 1); dup2(fd, 2);
+                char *full[] = {RUN, BASH, BASH, "--version", 0}, *c[] = {RUN, BASH, BASH, "-c", "echo hi", 0}, *c2[] = {RUN, BASH, "bash", "-c", "echo hi", 0};
+                if (v == 14) { execv(RUN, argv); _exit(126); }
+                if (v != 13) { dup2(fd, 1); dup2(fd, 2); }
+                if (v == 8) execv(RUN, argv);
+                if (v == 9) execv(RUN, full);
+                if (v == 10) execv(RUN, c);
+                if (v == 11) execv(RUN, c2);
+                if (v == 12) { setsid(); execv(RUN, argv); }
+                if (v == 15) { close(0); open("/dev/null", O_RDONLY); execv(RUN, argv); }
                 execve(RUN, a, v == 5 ? none : v == 6 ? few : environ);
                 _exit(126);
             }
